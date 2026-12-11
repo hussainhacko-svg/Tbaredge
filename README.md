@@ -6,7 +6,7 @@
 
 Slide one finger up or down along the **right edge** of the trackpad to change the volume, or along the **left edge** to change the brightness. Everything else on the trackpad works exactly as before: clicking, scrolling and gestures are never blocked. Tbaredge lives in the menu bar, needs **no permissions**, and uses close to no CPU while idle.
 
-**Status:** Phase 3 (per-app profiles) is built and waiting for a check on real hardware. See the [plan](docs/PLAN.md).
+**Status:** All four phases are built (gestures, glass UI, per-app profiles, CI and release packaging). See the [plan](docs/PLAN.md).
 
 <p align="center">
   <img src="docs/images/panel.png" width="376" alt="Menu-bar panel: on/off switch, a row for Safari with its own switch, edge cards showing volume 46% on the left and brightness 72% on the right, Pause 1 hour and Settings buttons">
@@ -46,7 +46,10 @@ Pictures are rendered from the app's own SwiftUI views with sample settings. On 
 
 ## Install
 
-There's no download yet; build it from source:
+### Download
+Download the latest `Tbaredge-*.dmg` from [GitHub Releases](https://github.com/hussainhacko-svg/Tbaredge/releases), open it, and drag **Tbaredge** to **Applications**. Signed releases check for updates automatically via Sparkle (or click **Check for Updates…** in Settings).
+
+### Build from source
 
 ```sh
 git clone https://github.com/hussainhacko-svg/Tbaredge.git
@@ -55,7 +58,7 @@ scripts/bundle.sh            # builds and signs build/Tbaredge.app
 open build/Tbaredge.app
 ```
 
-`scripts/bundle.sh debug` makes a debug build. The script signs with your Developer ID or Apple Development identity if you have one (set `TBAREDGE_SIGN_IDENTITY` to choose), and otherwise signs ad hoc.
+`scripts/bundle.sh debug` makes a debug build. The script embeds `Sparkle.framework` and signs with your Developer ID or Apple Development identity if you have one (set `TBAREDGE_SIGN_IDENTITY` to choose, or `-` for ad-hoc). To package a release (DMG, ZIP, checksums, and optional notarization / Sparkle appcast), run `scripts/release.sh` — see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Using it
 
@@ -75,6 +78,7 @@ open build/Tbaredge.app
 | General | Haptic clicks | On or off; a click every 10, 20 or 25% |
 | General | Ignore edges after typing | 0–2 s (default 0.5 s) |
 | General | Launch at login | On or off |
+| General | Updates | Automatic checks and **Check for Updates…** (Sparkle, in signed releases) |
 | Apps | All other apps | What each edge does by default (Brightness left, Volume right) |
 | Apps | One row per app | Volume, Brightness or Off for each edge; + adds apps from /Applications, − removes |
 
@@ -119,8 +123,8 @@ With `mt-probe`, slide along both edges and type with your palms resting, then p
 0. Probe: tune the edge width and palm rejection (done)
 1. MVP: gestures, volume, brightness, cursor hold, haptics, menu-bar app (done)
 2. Polish: glass panel, Settings, welcome window, edge indicator, icon (done)
-3. Per-app profiles (built, hardware check next)
-4. Release: CI, Developer ID signing, notarization, Sparkle updates
+3. Per-app profiles (done)
+4. Release: CI, Developer ID signing, notarization, Sparkle updates, DMG + ZIP packaging (done)
 
 ## License
 
