@@ -102,6 +102,7 @@ final class AppModel {
     /// Called when on/off/paused changes (updates the menu-bar icon).
     @ObservationIgnored var onStateChange: (() -> Void)?
     @ObservationIgnored let controller: EdgeController
+    @ObservationIgnored let updater = Updater()
     @ObservationIgnored private let hud = HUDController()
     @ObservationIgnored private let defaults = UserDefaults.standard
     /// Separate instances for reading levels on the main thread, so the touch

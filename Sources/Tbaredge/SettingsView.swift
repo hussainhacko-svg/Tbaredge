@@ -75,6 +75,26 @@ private struct GeneralSettingsView: View {
                 Toggle("Launch at login", isOn: $model.launchAtLogin)
             }
 
+            Section("Updates") {
+                if model.updater.isConfigured {
+                    Toggle("Check automatically", isOn: Bindable(model.updater).automaticallyChecksForUpdates)
+                }
+                LabeledContent {
+                    if model.updater.isConfigured {
+                        Button("Check for Updates…") { model.updater.checkForUpdates() }
+                            .disabled(!model.updater.canCheckForUpdates)
+                    } else {
+                        Text("Development build")
+                            .foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Text("Version \(model.updater.versionLabel)")
+                    if !model.updater.isConfigured {
+                        Text("Automatic updates are enabled in signed releases")
+                    }
+                }
+            }
+
             Section {
                 LabeledContent("Trackpad", value: model.trackpadStatus)
                 LabeledContent("Brightness control", value: model.brightnessAvailable ? "Available" : "Unavailable")

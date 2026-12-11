@@ -11,6 +11,9 @@ let package = Package(
         .executable(name: "haptic-probe", targets: ["haptic-probe"]),
         .executable(name: "Tbaredge", targets: ["Tbaredge"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.7.0"),
+    ],
     targets: [
         // C declarations + dlopen loader for the private MultitouchSupport framework.
         .target(name: "CMultitouch"),
@@ -22,7 +25,13 @@ let package = Package(
         // Fires trackpad actuations one by one to pick the haptic click.
         .executableTarget(name: "haptic-probe", dependencies: ["TbaredgeCore"]),
         // The menu-bar app. Bundle and sign it with scripts/bundle.sh.
-        .executableTarget(name: "Tbaredge", dependencies: ["TbaredgeCore"]),
+        .executableTarget(
+            name: "Tbaredge",
+            dependencies: [
+                "TbaredgeCore",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ]
+        ),
         .testTarget(name: "TbaredgeCoreTests", dependencies: ["TbaredgeCore"]),
     ]
 )

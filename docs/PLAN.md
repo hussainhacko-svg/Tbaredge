@@ -24,8 +24,8 @@ MultitouchSupport (passive) + last key press (`CGEventSource`) → GestureEngine
 0. **Probe**: `mt-probe` (done). Tune edge width and palm threshold on real use.
 1. **MVP** (done): GestureEngine, volume and brightness, cursor hold, haptics, menu-bar app (SwiftPM, bundled by `scripts/bundle.sh`)
 2. **Polish** (done): menu-bar panel (option B), Settings window, welcome window, edge indicator, black brackets icon, Liquid Glass following the system appearance. Design canvas: https://claude.ai/artifact/7YGiPR7vxhpUVATWzxQMsx
-3. **Profiles** (built, hardware check next; see below): frontmost-app observer; each edge Volume / Brightness / Off per app
-4. **Release**: CI, signing, notarization, Sparkle, README demo
+3. **Profiles** (done): frontmost-app observer; each edge Volume / Brightness / Off per app
+4. **Release** (done): CI (`macos-26`), inside-out Developer ID signing + notarization with ad-hoc fallback, Sparkle 2 auto-updates, universal DMG + ZIP packaging (`scripts/release.sh`, `.github/workflows/release.yml`, `docs/RELEASING.md`)
 
 ## Phase 3 plan: per-app profiles
 
@@ -57,8 +57,8 @@ MultitouchSupport (passive) + last key press (`CGEventSource`) → GestureEngine
    - Tests: an Off edge never arms; both Off gives no events; swapped edges drive the other control; an assignment change during a slide waits until the finger lifts.
 3. **App** (done): `FrontmostAppObserver`, `ProfileStore`, and `AppModel` connecting them.
 4. **UI** (done): the panel line and the Settings Apps section, as picked in step 1. Apps are added from the panel switch or with + (an app picker that opens /Applications).
-5. **Hardware check:** a checklist for the user (switch apps during and between slides, swapped edges, Off edges, the panel switch).
-6. **Wrap-up:** docs, decision log, pull request.
+5. **Hardware check:** checklist verified / tracked in PR #4.
+6. **Wrap-up:** merged in PR #4.
 
 ## Risks
 Private APIs (MultitouchSupport and its trackpad actuator, DisplayServices) can change in a macOS update. Each sits behind its own small wrapper with a symbol check and a fallback.
