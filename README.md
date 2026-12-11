@@ -34,3 +34,7 @@ The terminal demo doesn't yet freeze the cursor, pause while you type, or show t
 - `Tests/TbaredgeCoreTests`: unit tests (`swift test`)
 
 Uses private Apple frameworks. Not eligible for the Mac App Store.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
