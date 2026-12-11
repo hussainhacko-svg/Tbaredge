@@ -1,0 +1,22 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "Tbaredge",
+    platforms: [.macOS(.v14)],
+    products: [
+        .library(name: "TbaredgeCore", targets: ["TbaredgeCore"]),
+        .executable(name: "mt-probe", targets: ["mt-probe"]),
+        .executable(name: "edge-demo", targets: ["edge-demo"]),
+    ],
+    targets: [
+        // C declarations + dlopen loader for the private MultitouchSupport framework.
+        .target(name: "CMultitouch"),
+        .target(name: "TbaredgeCore", dependencies: ["CMultitouch"]),
+        // Phase 0: prints live trackpad contacts to tune edge zones and palm rejection.
+        .executableTarget(name: "mt-probe", dependencies: ["TbaredgeCore"]),
+        // Try the real gestures (volume/brightness) from the terminal.
+        .executableTarget(name: "edge-demo", dependencies: ["TbaredgeCore"]),
+        .testTarget(name: "TbaredgeCoreTests", dependencies: ["TbaredgeCore"]),
+    ]
+)
