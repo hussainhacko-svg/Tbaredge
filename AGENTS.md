@@ -7,7 +7,7 @@ A macOS menu-bar utility for MacBook trackpads. Sliding one finger up or down al
 Target hardware: 13" MacBook Air M4 (Mac16,12), macOS 27, trackpad 121.9 × 74.1 mm.
 
 ## Roadmap
-The full plan is in `docs/PLAN.md`. **Current phase: 2 (polish).** Phase 1 (MVP) is done. Built: gesture engine, volume, brightness, haptics, cursor hold, typing pause, sleep/wake handling, and a menu-bar app that needs **no permissions**. Phase 2 adds the menu-bar panel, the Settings window, the welcome window, the edge indicator and the app icon. Still to do: check them on hardware and confirm the typing pause. Phase 3 (per-app profiles) comes next.
+The full plan is in `docs/PLAN.md`. **Current phase: 3 (per-app profiles), not started.** Phases 1 (MVP) and 2 (polish) are done and checked on hardware. Built: gesture engine, volume, brightness, trackpad haptics, cursor hold, typing pause, sleep/wake handling, and a menu-bar app that needs **no permissions**, with the glass panel, Settings window, welcome window, edge indicator and app icon.
 
 ## Layout
 - `Sources/CMultitouch`: C declarations and a `dlopen` loader for the private MultitouchSupport framework

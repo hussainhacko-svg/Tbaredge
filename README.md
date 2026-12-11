@@ -2,7 +2,7 @@
 
 Slide one finger up or down along the **right edge** of the MacBook trackpad to change volume, or the **left edge** to change brightness. Normal trackpad behaviour is untouched, and resource use stays near zero.
 
-Status: **Phase 1 in progress**: gesture engine, volume and brightness work from the terminal (`edge-demo`). See [docs/PLAN.md](docs/PLAN.md).
+Status: **Phase 2 done**: a menu-bar app with a glass panel, Settings, an edge indicator and trackpad haptics. Next up: per-app profiles. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Phase 0 probe
 
@@ -32,7 +32,7 @@ swift run edge-demo --edge 6 # wider edge strips (6% of width, default 4%)
 swift run edge-demo --read   # print current levels, change nothing
 ```
 
-The terminal demo doesn't yet freeze the cursor, pause while you type, or show the on-screen indicator. Those arrive with the menu-bar app.
+The terminal demo doesn't hold the cursor still, pause while you type, or show the edge indicator. The menu-bar app does.
 
 ## Layout
 
@@ -40,7 +40,8 @@ The terminal demo doesn't yet freeze the cursor, pause while you type, or show t
 - `Sources/TbaredgeCore`: passive touch reader (`MultitouchBridge`), `GestureEngine`, `LevelSlider`, volume (CoreAudio), brightness (DisplayServices), haptics
 - `Sources/mt-probe`: Phase 0 command-line tool
 - `Sources/edge-demo`: terminal demo of the real gestures
-- `Sources/Tbaredge`: the menu-bar app (SwiftUI `MenuBarExtra`, HUD panel); `scripts/bundle.sh` turns it into a signed `.app`
+- `Sources/Tbaredge`: the menu-bar app (AppKit windows hosting SwiftUI views on Liquid Glass: panel, Settings, welcome, edge indicator); `scripts/bundle.sh` turns it into a signed `.app`
+- `Sources/haptic-probe`: fires trackpad clicks one by one to pick the haptic
 - `Tests/TbaredgeCoreTests`: unit tests (`swift test`)
 
 Uses private Apple frameworks. Not eligible for the Mac App Store.
