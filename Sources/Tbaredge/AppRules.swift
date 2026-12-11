@@ -43,14 +43,22 @@ enum RuleStore {
 }
 
 /// App icons for the panel and Settings: the installed app's icon, or a
-/// generic one when it is no longer installed.
+/// generic one when it is no longer installed. Cached by bundle ID to avoid
+/// repeated LaunchServices lookups on SwiftUI view updates.
 @MainActor
 enum AppIcon {
+    private static var cache: [String: NSImage] = [:]
+
     static func image(for bundleID: String) -> NSImage {
+        if let cached = cache[bundleID] { return cached }
+        let image: NSImage
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
+            image = NSWorkspace.shared.icon(forFile: url.path)
+        } else {
+            image = NSWorkspace.shared.icon(for: .application)
         }
-        return NSWorkspace.shared.icon(for: .application)
+        cache[bundleID] = image
+        return image
     }
 }
 
