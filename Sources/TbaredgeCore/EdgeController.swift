@@ -7,9 +7,10 @@ import Synchronization
 /// haptics. No UI: the app gets level updates through `onLevel` / `onEnd`.
 ///
 /// Threading: `start`/`stop`/`restart` on the main thread. Touch handling runs
-/// on the MultitouchSupport thread; `engine`, `sliders` and `lastPercent` are
-/// only touched there. Settings cross threads through `pendingTuning` (a lock)
-/// and are applied at the start of the next touch frame.
+/// on the MultitouchSupport thread; `engine`, `assignment`, `activeSlider` and
+/// `lastPercent` are only touched there. Settings and the edge assignment cross
+/// threads through locks and are applied at the start of the next touch frame.
+/// A slide keeps the control it started with until the finger lifts.
 public final class EdgeController: @unchecked Sendable {
     /// User settings that affect touch handling.
     public struct Tuning: Sendable, Equatable {
@@ -35,9 +36,13 @@ public final class EdgeController: @unchecked Sendable {
     private let freezer = CursorFreezer()
     private var bridge: MultitouchBridge?
     private var engine: GestureEngine
-    private let sliders: [Edge: LevelSlider]
+    private let sliders: [EdgeAction: LevelSlider]
+    private var assignment = EdgeAssignment.standard
+    /// The slider of the slide in progress (nil when idle or on an Off edge).
+    private var activeSlider: LevelSlider?
     private var lastPercent = -1
     private let pendingTuning = Mutex<Tuning?>(nil)
+    private let pendingAssignment = Mutex<EdgeAssignment?>(nil)
     // Touch thread only, copied from Tuning.
     private var typingPause = 0.5
     private var hapticsEnabled = true
@@ -56,11 +61,12 @@ public final class EdgeController: @unchecked Sendable {
     public static let log = Logger(subsystem: "app.tbaredge.Tbaredge", category: "edge")
 
     public init(volume: LevelControl, brightness: LevelControl?, tuning: Tuning = Tuning()) {
-        var sliders: [Edge: LevelSlider] = [.right: LevelSlider(control: volume)]
-        if let brightness { sliders[.left] = LevelSlider(control: brightness) }
+        var sliders: [EdgeAction: LevelSlider] = [.volume: LevelSlider(control: volume)]
+        if let brightness { sliders[.brightness] = LevelSlider(control: brightness) }
         self.sliders = sliders
         engine = GestureEngine()
         apply(tuning)
+        apply(assignment)
         for slider in sliders.values {
             slider.onStep = { [unowned self] _ in self.click() }
         }
@@ -80,7 +86,7 @@ public final class EdgeController: @unchecked Sendable {
     /// Touch frames received since launch (diagnostics).
     public var frameCount: Int { frames.load(ordering: .relaxed) }
     public var isRunning: Bool { bridge != nil }
-    public var hasBrightness: Bool { sliders[.left] != nil }
+    public var hasBrightness: Bool { sliders[.brightness] != nil }
     /// Width of the trackpad being listened to, in mm (nil when stopped).
     public var trackpadWidthMM: Double? {
         bridge.flatMap { b in (b.devices.first(where: \.isBuiltIn) ?? b.devices.first)?.widthMM }
@@ -119,6 +125,12 @@ public final class EdgeController: @unchecked Sendable {
         pendingTuning.withLock { $0 = tuning }
     }
 
+    /// Queues what each edge controls (the app in front's profile). It takes
+    /// effect on the next touch frame; a slide in progress keeps its control.
+    public func setAssignment(_ assignment: EdgeAssignment) {
+        pendingAssignment.withLock { $0 = assignment }
+    }
+
     /// One haptic click (touch thread). The actuator call allocates nothing.
     private func click() {
         guard hapticsEnabled else { return }
@@ -137,40 +149,61 @@ public final class EdgeController: @unchecked Sendable {
         for slider in sliders.values { slider.steps = steps }
     }
 
+    /// Touch thread (or init) only. Edges set to Off, or to a control this Mac
+    /// lacks, never arm, so they hold no cursor and show no indicator.
+    private func apply(_ assignment: EdgeAssignment) {
+        self.assignment = assignment
+        engine.enabledEdges = Set(Edge.allCases.filter { sliders[assignment[$0]] != nil })
+    }
+
     // MARK: - Touch thread
 
     private func handle(_ device: MultitouchDevice, _ touches: UnsafeBufferPointer<MTTouch>) {
         if frames.add(1, ordering: .relaxed).oldValue == 0 {
             Self.log.notice("first touch frame received")
         }
+        process(touches, widthMM: device.widthMM, heightMM: device.heightMM)
+    }
+
+    /// One touch frame (internal so tests can feed synthetic frames).
+    func process(_ touches: UnsafeBufferPointer<MTTouch>, widthMM: Double, heightMM: Double) {
         if let tuning = pendingTuning.withLock({ pending -> Tuning? in
             defer { pending = nil }
             return pending
         }) {
             apply(tuning)
         }
+        if let assignment = pendingAssignment.withLock({ pending -> EdgeAssignment? in
+            defer { pending = nil }
+            return pending
+        }) {
+            apply(assignment)
+        }
         defer { freezer.hold() }
-        engine.process(touches, widthMM: device.widthMM, heightMM: device.heightMM) { event in
+        engine.process(touches, widthMM: widthMM, heightMM: heightMM) { event in
             switch event {
             case .armed:
                 freezer.arm()
             case .began(let edge):
+                // A candidate on an edge that was just turned off never starts.
+                guard let slider = sliders[assignment[edge]] else { return }
+                activeSlider = slider
                 freezer.freeze()
-                guard let slider = sliders[edge] else { return }
                 slider.begin()
                 lastPercent = -1
                 slideClicks = 0
                 Self.log.notice("slide began: \(edge.rawValue, privacy: .public) edge, \(slider.control.name, privacy: .public) \(Int(slider.level * 100))%")
                 report(edge, slider)
             case .moved(let edge, let delta):
-                guard let slider = sliders[edge] else { return }
+                guard let slider = activeSlider else { return }
                 slider.move(by: delta)
                 report(edge, slider)
             case .ended(let edge):
                 freezer.hold()   // undo the last frame's movement before letting go
                 freezer.release()
-                let level = sliders[edge].map { Int(($0.level * 100).rounded()) } ?? -1
-                Self.log.notice("slide ended: \(edge.rawValue, privacy: .public) edge at \(level)%, \(self.slideClicks) haptic clicks")
+                guard let slider = activeSlider else { return }
+                activeSlider = nil
+                Self.log.notice("slide ended: \(edge.rawValue, privacy: .public) edge at \(Int((slider.level * 100).rounded()))%, \(self.slideClicks) haptic clicks")
                 onEnd?(edge)
             }
         }

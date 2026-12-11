@@ -24,6 +24,8 @@ public struct GestureEngine: Sendable {
     public var maxHorizontalMM: Double = 6
     /// Set when the frontmost app's profile disables Tbaredge.
     public var isSuppressed = false
+    /// Edges that may start a slide; a finger landing on any other edge is ignored.
+    public var enabledEdges: Set<Edge> = Set(Edge.allCases)
     /// Asked only when a new finger lands in an edge strip (e.g. "was a key pressed in the last 0.5 s?").
     public var shouldSuppress: (@Sendable () -> Bool)?
 
@@ -62,6 +64,7 @@ public struct GestureEngine: Sendable {
                   !previousTouching.contains(t.pathIndex),
                   !rule.isPalm(size: t.zTotal),
                   let edge = zones.edge(atX: t.normalized.position.x),
+                  enabledEdges.contains(edge),
                   !(shouldSuppress?() ?? false) else { return }
             state = .candidate(id: t.pathIndex, edge: edge,
                                startX: t.normalized.position.x, startY: t.normalized.position.y)

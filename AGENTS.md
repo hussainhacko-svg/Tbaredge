@@ -7,20 +7,21 @@ A macOS menu-bar utility for MacBook trackpads. Sliding one finger up or down al
 Target hardware: 13" MacBook Air M4 (Mac16,12), macOS 27, trackpad 121.9 × 74.1 mm.
 
 ## Roadmap
-The full plan is in `docs/PLAN.md`. **Current phase: 3 (per-app profiles), not started.** Phases 1 (MVP) and 2 (polish) are done and checked on hardware. Built: gesture engine, volume, brightness, trackpad haptics, cursor hold, typing pause, sleep/wake handling, and a menu-bar app that needs **no permissions**, with the glass panel, Settings window, welcome window, edge indicator and app icon.
+The full plan is in `docs/PLAN.md`. **Current phase: 3 (per-app profiles), built, waiting for a hardware check** (see the Phase 3 plan in `docs/PLAN.md`). Phases 1 (MVP) and 2 (polish) are done and checked on hardware. Built: gesture engine, volume, brightness, trackpad haptics, cursor hold, typing pause, sleep/wake handling, and a menu-bar app that needs **no permissions**, with the glass panel, Settings window, welcome window, edge indicator and app icon.
 
 ## Layout
 - `Sources/CMultitouch`: C declarations and a `dlopen` loader for the private MultitouchSupport framework
 - `Sources/TbaredgeCore/Input`: `MultitouchBridge`, which reads trackpad contacts passively
 - `Sources/TbaredgeCore/Gestures`: `GestureEngine` (state machine), `EdgeZones`, `EdgeSlideRule`
-- `Sources/TbaredgeCore/Actions`: `LevelSlider` and the `LevelControl` protocol
+- `Sources/TbaredgeCore/Actions`: `LevelSlider`, the `LevelControl` protocol, and `EdgeAction` / `EdgeAssignment` (what each edge controls)
 - `Sources/TbaredgeCore/System`: `SystemVolume` (CoreAudio), `DisplayBrightness` (DisplayServices), `Haptics`
 - `Sources/mt-probe`: prints raw contacts, used to tune the settings
 - `Sources/edge-demo`: terminal demo of the real gestures
 - `Sources/TbaredgeCore/EdgeController.swift`: connects the touch reader, engine, sliders and cursor freezer (no UI)
 - `Sources/Tbaredge`: the menu-bar app. Build and sign it with `scripts/bundle.sh` (output `build/Tbaredge.app`); `swift run` can't test launch at login.
   - AppKit entry point (`TbaredgeApp.swift`, no SwiftUI `App`), so every surface can sit on real window glass
-  - `StatusController` (menu-bar icon and glass panel), `PanelView`, `SettingsView` (+ `SettingsWindow`), `Welcome`, `HUD` (edge indicator), `MenuBarSymbol`, `GlassHost` (`NSGlassEffectView` wrapper), `Glass` (button style, shared colours), `AppModel` (settings and state)
+  - `StatusController` (menu-bar icon and glass panel), `PanelView`, `SettingsView` (+ `SettingsWindow`; General and Apps tabs), `AppsSettingsView` (per-app rules), `Welcome`, `HUD` (edge indicator), `MenuBarSymbol`, `GlassHost` (`NSGlassEffectView` wrapper), `Glass` (button style, shared colours), `AppModel` (settings and state)
+  - `FrontmostAppObserver` (the app in front, from NSWorkspace notifications), `AppRules` (`AppRule`, `RuleStore` in UserDefaults, app icons)
 - `Sources/haptic-probe`: fires trackpad actuations one by one to pick the click
 - `scripts/make-icon.swift`: regenerates `Resources/AppIcon.icns`
 - `Tests/TbaredgeCoreTests`: Swift Testing unit tests
@@ -55,6 +56,7 @@ These values were tuned with the user on real hardware. Propose changes; don't m
 | Edge indicator | macOS (Control Center) slider look on glass: thick rounded track filled from the bottom in the system's primary colour, icon inside the track, no numbers or ticks. Stays beside the screen edge matching the trackpad edge; fades after lift-off | User asked for a macOS design but kept it beside the edge |
 | Haptics | Trackpad actuator via MultitouchSupport (`TrackpadActuator`), actuation **ID 8** with unknown3 = 2 (probe label `8b`, picked by the user; ID 6 felt too weak); fallback `NSHapticFeedbackManager` | `NSHapticFeedbackManager` gave no clicks in the app (they worked in edge-demo, which doesn't hold the cursor) |
 | Settings | Edge width 2–10%, sensitivity 100/75/50%, haptics on/off with a click every 10/20/25%, typing pause 0–2 s, launch at login | Chosen in Phase 2 |
+| Per-app profiles | Per app (bundle ID), each edge is Volume, Brightness or Off; an editable "All other apps" default. Panel: a row for the app in front with its own switch (design option A). Settings: an Apps tab listing apps with a menu per edge and + / − (design option A). A change applies from the next slide | No new actions: scroll, zoom and media keys would need Accessibility |
 | Release | Free, open source on GitHub (MIT); Developer ID + notarization + Sparkle; not the Mac App Store | Private APIs rule out the App Store |
 
 ## Hardware testing
