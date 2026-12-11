@@ -53,3 +53,43 @@ void CMTUnregisterContactFrameCallback(MTDeviceRef d, MTContactCallbackFunction 
 }
 void CMTDeviceStart(MTDeviceRef d) { p_MTDeviceStart(d, 0); }
 void CMTDeviceStop(MTDeviceRef d) { p_MTDeviceStop(d); }
+
+// MARK: Optional actuator symbols
+
+static int32_t (*p_MTDeviceGetDeviceID)(MTDeviceRef, uint64_t *);
+static CFTypeRef (*p_MTActuatorCreateFromDeviceID)(uint64_t);
+static int32_t (*p_MTActuatorOpen)(CFTypeRef);
+static int32_t (*p_MTActuatorClose)(CFTypeRef);
+static int32_t (*p_MTActuatorActuate)(CFTypeRef, int32_t, uint32_t, float, float);
+static int gActuatorState = 0;   // 0 unknown, 1 available, -1 missing
+
+bool CMTActuatorAvailable(void) {
+    if (gActuatorState != 0) return gActuatorState > 0;
+    void *handle = dlopen(kFrameworkPath, RTLD_LAZY | RTLD_LOCAL);
+    if (handle) {
+        p_MTDeviceGetDeviceID = dlsym(handle, "MTDeviceGetDeviceID");
+        p_MTActuatorCreateFromDeviceID = dlsym(handle, "MTActuatorCreateFromDeviceID");
+        p_MTActuatorOpen = dlsym(handle, "MTActuatorOpen");
+        p_MTActuatorClose = dlsym(handle, "MTActuatorClose");
+        p_MTActuatorActuate = dlsym(handle, "MTActuatorActuate");
+    }
+    bool ok = handle && p_MTDeviceGetDeviceID && p_MTActuatorCreateFromDeviceID
+        && p_MTActuatorOpen && p_MTActuatorClose && p_MTActuatorActuate;
+    gActuatorState = ok ? 1 : -1;
+    return ok;
+}
+
+bool CMTDeviceGetDeviceID(MTDeviceRef d, uint64_t *deviceID) {
+    *deviceID = 0;
+    if (!CMTActuatorAvailable()) return false;
+    return p_MTDeviceGetDeviceID(d, deviceID) == 0 && *deviceID != 0;
+}
+
+CFTypeRef CMTActuatorCreateFromDeviceID(uint64_t deviceID) {
+    return CMTActuatorAvailable() ? p_MTActuatorCreateFromDeviceID(deviceID) : NULL;
+}
+int32_t CMTActuatorOpen(CFTypeRef a) { return CMTActuatorAvailable() ? p_MTActuatorOpen(a) : -1; }
+int32_t CMTActuatorClose(CFTypeRef a) { return CMTActuatorAvailable() ? p_MTActuatorClose(a) : -1; }
+int32_t CMTActuatorActuate(CFTypeRef a, int32_t id, uint32_t u1, float u2, float u3) {
+    return CMTActuatorAvailable() ? p_MTActuatorActuate(a, id, u1, u2, u3) : -1;
+}

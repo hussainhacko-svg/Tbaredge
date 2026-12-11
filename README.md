@@ -22,7 +22,7 @@ scripts/bundle.sh            # builds and signs build/Tbaredge.app
 open build/Tbaredge.app
 ```
 
-The menu-bar icon lets you set the edge width, turn on launch at login, and see status. No permissions are needed. The cursor stays still while you slide.
+Click the menu-bar brackets icon for a panel with live levels, Pause 1 hour and Settings: edge width, sensitivity, haptics, typing pause and launch at login. No permissions are needed. The cursor stays still while you slide. Regenerate the app icon with `swift scripts/make-icon.swift`.
 
 ## Try it from the terminal
 

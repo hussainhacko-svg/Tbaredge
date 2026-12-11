@@ -1,23 +1,31 @@
 import AppKit
-import SwiftUI
 
+/// AppKit entry point: a menu-bar-only app (LSUIElement) whose panel,
+/// indicator and windows are AppKit windows hosting SwiftUI views, so they can
+/// sit on real window glass.
 @main
-struct TbaredgeApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-
-    var body: some Scene {
-        MenuBarExtra("Tbaredge", systemImage: "rectangle.split.3x1") {
-            MenuView(model: delegate.model)
+enum TbaredgeMain {
+    static func main() {
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            let delegate = AppDelegate()
+            AppDelegate.shared = delegate
+            app.delegate = delegate
+            app.setActivationPolicy(.accessory)
+            app.run()
         }
-        .menuBarExtraStyle(.menu)
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Strong reference: `NSApplication.delegate` is weak.
+    static var shared: AppDelegate?
     let model = AppModel()
+    private var status: StatusController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        status = StatusController(model: model)
         model.launch()
         let center = NSWorkspace.shared.notificationCenter
         // The cursor must never stay frozen, and MultitouchSupport callbacks

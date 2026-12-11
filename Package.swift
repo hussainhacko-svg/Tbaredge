@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "TbaredgeCore", targets: ["TbaredgeCore"]),
         .executable(name: "mt-probe", targets: ["mt-probe"]),
         .executable(name: "edge-demo", targets: ["edge-demo"]),
+        .executable(name: "haptic-probe", targets: ["haptic-probe"]),
         .executable(name: "Tbaredge", targets: ["Tbaredge"]),
     ],
     targets: [
@@ -18,6 +19,8 @@ let package = Package(
         .executableTarget(name: "mt-probe", dependencies: ["TbaredgeCore"]),
         // Try the real gestures (volume/brightness) from the terminal.
         .executableTarget(name: "edge-demo", dependencies: ["TbaredgeCore"]),
+        // Fires trackpad actuations one by one to pick the haptic click.
+        .executableTarget(name: "haptic-probe", dependencies: ["TbaredgeCore"]),
         // The menu-bar app. Bundle and sign it with scripts/bundle.sh.
         .executableTarget(name: "Tbaredge", dependencies: ["TbaredgeCore"]),
         .testTarget(name: "TbaredgeCoreTests", dependencies: ["TbaredgeCore"]),

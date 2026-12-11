@@ -134,3 +134,16 @@ final class FakeLevel: LevelControl, @unchecked Sendable {
     engine.shouldSuppress = { true }
     #expect(run(&engine, [[touch(1, x: 0.99, y: 0.3)], [touch(1, x: 0.99, y: 0.9)], []], includeArmed: true).isEmpty)
 }
+
+@Test func quarterSpacingClicksAt25_50_75() {
+    let fake = FakeLevel(0.1)
+    let slider = LevelSlider(control: fake)
+    slider.steps = 4                       // click every 25%
+    var marks: [Int] = []
+    slider.onStep = { marks.append($0) }
+    slider.begin()
+    for _ in 0..<70 { slider.move(by: 0.01) }    // 10% → 80%: crosses 25, 50, 75
+    #expect(marks == [1, 2, 3])
+    for _ in 0..<70 { slider.move(by: -0.01) }   // back to 10%: crosses 75, 50, 25 going down
+    #expect(marks == [1, 2, 3, 2, 1, 0])
+}

@@ -23,7 +23,7 @@ MultitouchSupport (passive) + CGEventTap → GestureEngine (idle → candidate �
 ## Phases
 0. **Probe**: `mt-probe` (done). Tune edge width and palm threshold on real use.
 1. **MVP**: GestureEngine, volume and brightness, frozen cursor, haptics, menu-bar app (Xcode app target)
-2. **Polish**: settings, onboarding for the Accessibility permission, launch at login, audio output changes
+2. **Polish** (in progress): menu-bar panel (option B), Settings window, welcome window, edge indicator, black brackets icon, Liquid Glass following the system appearance. Design canvas: https://claude.ai/artifact/7YGiPR7vxhpUVATWzxQMsx
 3. **Profiles**: frontmost-app observer; reassign or disable per app
 4. **Release**: CI, signing, notarization, Sparkle, README demo
 

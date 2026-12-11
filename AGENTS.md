@@ -7,7 +7,7 @@ A macOS menu-bar utility for MacBook trackpads. Sliding one finger up or down al
 Target hardware: 13" MacBook Air M4 (Mac16,12), macOS 27, trackpad 121.9 × 74.1 mm.
 
 ## Roadmap
-The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engine, volume, brightness, haptics and a first menu-bar app (`Sources/Tbaredge`) are built. The app holds the cursor still during slides, has a typing pause, an on-screen indicator and sleep/wake handling, and needs **no permissions**. Still to do: confirm the typing pause on hardware, then Phase 2.
+The full plan is in `docs/PLAN.md`. **Current phase: 2 (polish).** Phase 1 (MVP) is done. Built: gesture engine, volume, brightness, haptics, cursor hold, typing pause, sleep/wake handling, and a menu-bar app that needs **no permissions**. Phase 2 adds the menu-bar panel, the Settings window, the welcome window, the edge indicator and the app icon. Still to do: check them on hardware and confirm the typing pause. Phase 3 (per-app profiles) comes next.
 
 ## Layout
 - `Sources/CMultitouch`: C declarations and a `dlopen` loader for the private MultitouchSupport framework
@@ -18,7 +18,11 @@ The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engi
 - `Sources/mt-probe`: prints raw contacts, used to tune the settings
 - `Sources/edge-demo`: terminal demo of the real gestures
 - `Sources/TbaredgeCore/EdgeController.swift`: connects the touch reader, engine, sliders and cursor freezer (no UI)
-- `Sources/Tbaredge`: the menu-bar app. Build and sign it with `scripts/bundle.sh` (output `build/Tbaredge.app`). `swift run` cannot test permissions or launch at login.
+- `Sources/Tbaredge`: the menu-bar app. Build and sign it with `scripts/bundle.sh` (output `build/Tbaredge.app`); `swift run` can't test launch at login.
+  - AppKit entry point (`TbaredgeApp.swift`, no SwiftUI `App`), so every surface can sit on real window glass
+  - `StatusController` (menu-bar icon and glass panel), `PanelView`, `SettingsView` (+ `SettingsWindow`), `Welcome`, `HUD` (edge indicator), `MenuBarSymbol`, `GlassHost` (`NSGlassEffectView` wrapper), `Glass` (button style, shared colours), `AppModel` (settings and state)
+- `Sources/haptic-probe`: fires trackpad actuations one by one to pick the click
+- `scripts/make-icon.swift`: regenerates `Resources/AppIcon.icns`
 - `Tests/TbaredgeCoreTests`: Swift Testing unit tests
 
 ## MUST rules
@@ -45,7 +49,13 @@ These values were tuned with the user on real hardware. Propose changes; don't m
 | Palm limit | `zTotal` > **1.2** = palm | Edge fingertips peaked at 0.94; palms measured 1.24–1.86 |
 | Volume at 0% | Mutes; sliding up unmutes | Matches the keyboard volume keys |
 | Cursor during a slide | Put back at its starting point on every touch frame (`CursorFreezer.hold`); always on, no setting | Measured drift: hold 0 pt; `CGAssociateMouseAndMouseCursorPosition` up to 294 pt; event tap dropping `mouseMoved` (needed Accessibility) up to 93 pt. The user had the other two removed. |
-| Release | Free, open source on GitHub; Developer ID + notarization + Sparkle; not the Mac App Store | Private APIs rule out the App Store |
+| Visual design | Liquid Glass via `NSGlassEffectView` as the window surface of the panel and indicator (behind-window `NSVisualEffectView` before macOS 26); content on glass uses light fills, never glass on glass. Follows the system's light/dark mode. **No appearance setting.** Settings and Welcome are standard windows (solid by macOS design) | SwiftUI `.glassEffect` on an opaque menu-bar window looked solid to the user |
+| Menu bar | Panel (design option B): on/off switch, a card per edge with the live level, Pause 1 hour, Settings…, summary line, Quit | Chosen from the design canvas |
+| Icon | White brackets on a **black** rounded tile (design C, black instead of blue); menu-bar symbol = brackets, dimmed when off or paused | Chosen from the design canvas |
+| Edge indicator | macOS (Control Center) slider look on glass: thick rounded track filled from the bottom in the system's primary colour, icon inside the track, no numbers or ticks. Stays beside the screen edge matching the trackpad edge; fades after lift-off | User asked for a macOS design but kept it beside the edge |
+| Haptics | Trackpad actuator via MultitouchSupport (`TrackpadActuator`), actuation **ID 8** with unknown3 = 2 (probe label `8b`, picked by the user; ID 6 felt too weak); fallback `NSHapticFeedbackManager` | `NSHapticFeedbackManager` gave no clicks in the app (they worked in edge-demo, which doesn't hold the cursor) |
+| Settings | Edge width 2–10%, sensitivity 100/75/50%, haptics on/off with a click every 10/20/25%, typing pause 0–2 s, launch at login | Chosen in Phase 2 |
+| Release | Free, open source on GitHub (MIT); Developer ID + notarization + Sparkle; not the Mac App Store | Private APIs rule out the App Store |
 
 ## Hardware testing
 Agents cannot touch the trackpad. For anything involving real touches, haptics, volume or brightness:
