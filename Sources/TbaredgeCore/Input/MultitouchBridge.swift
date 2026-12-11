@@ -4,7 +4,7 @@ import Synchronization
 
 /// A trackpad (or Magic Trackpad) reported by MultitouchSupport.
 public struct MultitouchDevice: @unchecked Sendable {
-    let ref: MTDeviceRef
+    public let ref: MTDeviceRef
     public let isBuiltIn: Bool
     /// Physical sensor size in millimetres.
     public let widthMM: Double

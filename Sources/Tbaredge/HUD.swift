@@ -1,57 +1,60 @@
 import AppKit
 import Observation
 import SwiftUI
+import TbaredgeCore
 
-/// Small volume/brightness indicator in the top-right corner.
-/// The panel is created on first use and never takes focus or clicks.
+/// Edge indicator in the macOS (Control Center) slider style: a thick
+/// rounded track on real window glass, filled from the bottom with the
+/// system's primary colour, icon inside the track. It stays beside the screen
+/// edge that matches the trackpad edge (right = volume, left = brightness).
+/// Created on first use; never takes clicks or focus; fades with an animation.
 @MainActor
 final class HUDController {
     private var panel: NSPanel?
     private let state = HUDState()
+    static let size = NSSize(width: 64, height: 232)
 
-    func show(control: String, level: Double) {
+    func show(edge: TbaredgeCore.Edge, control: String, level: Double) {
         state.control = control
         state.level = level
         let panel = self.panel ?? makePanel()
-        position(panel)
+        position(panel, edge: edge)
         if panel.alphaValue < 1 || !panel.isVisible {
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
+                context.duration = 0.15
                 panel.animator().alphaValue = 1
             }
         }
     }
 
-    /// Fades out with an animation (no timer).
     func fadeOut() {
         guard let panel, panel.alphaValue > 0 else { return }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.9
+            context.duration = 1.0
             panel.animator().alphaValue = 0
         }
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 240, height: 44),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        let panel = GlassPanel(size: Self.size)
         panel.ignoresMouseEvents = true
         panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.collectionBehavior.insert(.stationary)
         panel.alphaValue = 0
-        panel.contentView = NSHostingView(rootView: HUDView(state: state))
+        let hosting = NSHostingView(rootView: HUDView(state: state))
+        panel.contentView = makeGlassView(content: hosting, cornerRadius: Self.size.width / 2)
         self.panel = panel
         return panel
     }
 
-    private func position(_ panel: NSPanel) {
-        guard let screen = NSScreen.main else { return }
+    /// Vertically centred on the screen with the cursor, 14 pt in from the edge.
+    private func position(_ panel: NSPanel, edge: TbaredgeCore.Edge) {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         let frame = screen.visibleFrame
-        let size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - 16, y: frame.maxY - size.height - 12))
+        let x = edge == .right ? frame.maxX - Self.size.width - 14 : frame.minX + 14
+        panel.setFrameOrigin(NSPoint(x: x, y: frame.midY - Self.size.height / 2))
     }
 }
 
@@ -61,28 +64,42 @@ final class HUDState {
     var control = "volume"
     var level = 0.0
 
-    var symbol: String {
-        if control == "brightness" { return "sun.max.fill" }
-        return level == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"
+    var symbol: String { control == "brightness" ? "sun.max.fill" : EdgeStyle.volumeSymbol(level) }
+    var accessibilityLabel: String {
+        "\(control == "brightness" ? "Brightness" : "Volume") \(Int((level * 100).rounded())) percent"
     }
 }
 
-struct HUDView: View {
+private struct HUDView: View {
     let state: HUDState
+    private let trackWidth: CGFloat = 40
+    private let iconZone: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: state.symbol)
-                .frame(width: 22)
-            ProgressView(value: state.level)
-                .progressViewStyle(.linear)
-            Text("\(Int((state.level * 100).rounded()))%")
-                .monospacedDigit()
-                .frame(width: 40, alignment: .trailing)
+        GeometryReader { geo in
+            let height = geo.size.height
+            let fill = max(0, min(1, state.level)) * height
+            ZStack(alignment: .bottom) {
+                // Track and fill, like a Control Center slider.
+                Capsule().fill(.primary.opacity(0.14))
+                Rectangle()
+                    .fill(.primary.opacity(0.92))
+                    .frame(height: fill)
+                // Icon inside the track; it flips colour when the fill covers it.
+                Image(systemName: state.symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(fill > iconZone * 0.6 ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                    .frame(height: iconZone)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: trackWidth)
+            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
         }
-        .font(.system(size: 13, weight: .semibold))
-        .padding(.horizontal, 14)
-        .frame(width: 240, height: 44)
-        .background(.regularMaterial, in: Capsule())
+        .padding(.vertical, 12)
+        .frame(width: HUDController.size.width, height: HUDController.size.height)
+        .animation(.easeOut(duration: 0.08), value: state.level)
+        .accessibilityElement()
+        .accessibilityLabel(state.accessibilityLabel)
     }
 }

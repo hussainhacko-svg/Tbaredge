@@ -1,0 +1,100 @@
+import SwiftUI
+import TbaredgeCore
+
+/// Settings window: edges, feedback, typing and general.
+struct SettingsView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Form {
+            Section("Edges") {
+                LabeledContent {
+                    HStack {
+                        Slider(value: edgeBinding, in: 2...10, step: 1)
+                            .frame(width: 170)
+                        Text(String(format: "%d%% · %.1f mm", model.edgePercent, model.edgeMillimetres))
+                            .monospacedDigit()
+                            .frame(width: 92, alignment: .trailing)
+                    }
+                } label: {
+                    Text("Edge width")
+                    Text("How far in from the side a slide may start")
+                }
+
+                Picker(selection: $model.sensitivity) {
+                    Text("100%").tag(1.0)
+                    Text("75%").tag(0.75)
+                    Text("50%").tag(0.5)
+                } label: {
+                    Text("Sensitivity")
+                    Text("Change from one full-height slide")
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 400)
+            }
+
+            Section("Feedback") {
+                Toggle("Haptic clicks", isOn: $model.hapticsEnabled)
+                Picker("Click every", selection: $model.clickPercent) {
+                    Text("10%").tag(10)
+                    Text("20%").tag(20)
+                    Text("25%").tag(25)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 400)
+                .disabled(!model.hapticsEnabled)
+            }
+
+            Section("Typing & general") {
+                LabeledContent {
+                    HStack {
+                        Slider(value: $model.typingPause, in: 0...2, step: 0.1)
+                            .frame(width: 170)
+                        Text(String(format: "%.1f s", model.typingPause))
+                            .monospacedDigit()
+                            .frame(width: 92, alignment: .trailing)
+                    }
+                } label: {
+                    Text("Ignore edges after typing")
+                    Text("Stops a resting palm from changing the volume")
+                }
+                Toggle("Launch at login", isOn: $model.launchAtLogin)
+            }
+
+            Section {
+                LabeledContent("Trackpad", value: model.trackpadStatus)
+                LabeledContent("Brightness control", value: model.brightnessAvailable ? "Available" : "Unavailable")
+            } header: {
+                Text("Status")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: 600)
+        .onAppear { model.refreshStatus() }
+    }
+
+    private var edgeBinding: Binding<Double> {
+        Binding(get: { Double(model.edgePercent) }, set: { model.edgePercent = Int($0.rounded()) })
+    }
+}
+
+/// Standard Settings window (macOS keeps window backgrounds solid; its
+/// controls get the system's Liquid Glass styling).
+@MainActor
+enum SettingsWindow {
+    private static var window: NSWindow?
+
+    static func show(model: AppModel) {
+        if window == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "Tbaredge Settings"
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: SettingsView(model: model))
+            window.center()
+            self.window = window
+        }
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+}

@@ -58,3 +58,19 @@ void CMTRegisterContactFrameCallback(MTDeviceRef device, MTContactCallbackFuncti
 void CMTUnregisterContactFrameCallback(MTDeviceRef device, MTContactCallbackFunction callback);
 void CMTDeviceStart(MTDeviceRef device);
 void CMTDeviceStop(MTDeviceRef device);
+
+// MARK: Optional: haptic actuator (Taptic Engine) and device id.
+// These do not affect CMTLoad(): each wrapper fails cleanly when its symbol
+// is missing. Return codes are IOReturn (0 = success).
+
+typedef CFTypeRef MTActuatorRef;
+
+/// True when every actuator symbol resolved (call after CMTLoad()).
+bool CMTActuatorAvailable(void);
+/// The device's Multitouch ID (same as the "Multitouch ID" IORegistry property).
+bool CMTDeviceGetDeviceID(MTDeviceRef device, uint64_t *deviceID);
+MTActuatorRef CMTActuatorCreateFromDeviceID(uint64_t deviceID) CF_RETURNS_RETAINED;
+int32_t CMTActuatorOpen(MTActuatorRef actuator);
+int32_t CMTActuatorClose(MTActuatorRef actuator);
+int32_t CMTActuatorActuate(MTActuatorRef actuator, int32_t actuationID,
+                           uint32_t unknown1, float unknown2, float unknown3);
