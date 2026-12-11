@@ -13,14 +13,15 @@ private func touch(_ id: Int32, x: Float, y: Float, size: Float = 0.5,
     return t
 }
 
-/// Feeds frames through the engine and collects the events.
-private func run(_ engine: inout GestureEngine, _ frames: [[MTTouch]]) -> [EdgeEvent] {
+/// Feeds frames through the engine and collects the events (`.armed` excluded unless asked).
+private func run(_ engine: inout GestureEngine, _ frames: [[MTTouch]], includeArmed: Bool = false) -> [EdgeEvent] {
     var events: [EdgeEvent] = []
     for frame in frames {
         frame.withUnsafeBufferPointer { buf in
             engine.process(buf, widthMM: widthMM, heightMM: heightMM) { events.append($0) }
         }
     }
+    if !includeArmed { events.removeAll { if case .armed = $0 { true } else { false } } }
     return events
 }
 
@@ -119,4 +120,17 @@ final class FakeLevel: LevelControl, @unchecked Sendable {
     let writes = fake.writes
     slider.move(by: 0.001)
     #expect(fake.writes == writes)
+}
+
+@Test func armedFiresWhenFingerLandsInEdge() {
+    var engine = GestureEngine()
+    let events = run(&engine, [[touch(1, x: 0.99, y: 0.5)], [touch(1, x: 0.99, y: 0.9)], []], includeArmed: true)
+    #expect(events.first == .armed(.right))
+    #expect(events.dropFirst().first == .began(.right))
+}
+
+@Test func typingCheckBlocksNewSlides() {
+    var engine = GestureEngine()
+    engine.shouldSuppress = { true }
+    #expect(run(&engine, [[touch(1, x: 0.99, y: 0.3)], [touch(1, x: 0.99, y: 0.9)], []], includeArmed: true).isEmpty)
 }
