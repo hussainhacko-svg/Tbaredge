@@ -1,5 +1,7 @@
 /// What the engine reports to the action layer.
 public enum EdgeEvent: Equatable, Sendable {
+    /// A new finger landed in an edge strip; a slide may follow (used to remember the cursor position).
+    case armed(Edge)
     case began(Edge)
     /// Level change as a fraction of the full range; positive = finger moved up.
     case moved(Edge, delta: Double)
@@ -20,8 +22,10 @@ public struct GestureEngine: Sendable {
     public var rangePerFullHeight: Double = 1
     /// Abandon a candidate that moves this far sideways first.
     public var maxHorizontalMM: Double = 6
-    /// Set while typing, or when the frontmost app's profile disables Tbaredge.
+    /// Set when the frontmost app's profile disables Tbaredge.
     public var isSuppressed = false
+    /// Asked only when a new finger lands in an edge strip (e.g. "was a key pressed in the last 0.5 s?").
+    public var shouldSuppress: (@Sendable () -> Bool)?
 
     private enum State: Sendable {
         case idle
@@ -57,9 +61,11 @@ public struct GestureEngine: Sendable {
                   let t = touches.first(where: { $0.isTouching }),
                   !previousTouching.contains(t.pathIndex),
                   !rule.isPalm(size: t.zTotal),
-                  let edge = zones.edge(atX: t.normalized.position.x) else { return }
+                  let edge = zones.edge(atX: t.normalized.position.x),
+                  !(shouldSuppress?() ?? false) else { return }
             state = .candidate(id: t.pathIndex, edge: edge,
                                startX: t.normalized.position.x, startY: t.normalized.position.y)
+            emit(.armed(edge))
 
         case let .candidate(id, edge, startX, startY):
             guard let t = touches.first(where: { $0.pathIndex == id && $0.isTouching }),

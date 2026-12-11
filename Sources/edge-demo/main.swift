@@ -48,6 +48,8 @@ final class Demo: @unchecked Sendable {
     func handle(_ device: MultitouchDevice, _ touches: UnsafeBufferPointer<MTTouch>) {
         engine.process(touches, widthMM: device.widthMM, heightMM: device.heightMM) { event in
             switch event {
+            case .armed:
+                break
             case .began(let edge):
                 guard let slider = sliders[edge] else { return }
                 slider.begin()

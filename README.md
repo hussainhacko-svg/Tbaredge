@@ -15,7 +15,16 @@ swift run mt-probe --record touches.csv # save contacts for replay tests
 
 Slide along both edges, type normally with palms resting, then press Ctrl-C to see the contact-size summary used to tune palm rejection.
 
-## Try it
+## Run the menu-bar app
+
+```sh
+scripts/bundle.sh            # builds and signs build/Tbaredge.app
+open build/Tbaredge.app
+```
+
+The menu-bar icon lets you set the edge width, turn on launch at login, and see status. No permissions are needed. The cursor stays still while you slide.
+
+## Try it from the terminal
 
 ```sh
 swift run edge-demo          # right edge = volume, left edge = brightness
@@ -31,6 +40,7 @@ The terminal demo doesn't yet freeze the cursor, pause while you type, or show t
 - `Sources/TbaredgeCore`: passive touch reader (`MultitouchBridge`), `GestureEngine`, `LevelSlider`, volume (CoreAudio), brightness (DisplayServices), haptics
 - `Sources/mt-probe`: Phase 0 command-line tool
 - `Sources/edge-demo`: terminal demo of the real gestures
+- `Sources/Tbaredge`: the menu-bar app (SwiftUI `MenuBarExtra`, HUD panel); `scripts/bundle.sh` turns it into a signed `.app`
 - `Tests/TbaredgeCoreTests`: unit tests (`swift test`)
 
 Uses private Apple frameworks. Not eligible for the Mac App Store.

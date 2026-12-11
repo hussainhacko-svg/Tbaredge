@@ -3,11 +3,12 @@ import PackageDescription
 
 let package = Package(
     name: "Tbaredge",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "TbaredgeCore", targets: ["TbaredgeCore"]),
         .executable(name: "mt-probe", targets: ["mt-probe"]),
         .executable(name: "edge-demo", targets: ["edge-demo"]),
+        .executable(name: "Tbaredge", targets: ["Tbaredge"]),
     ],
     targets: [
         // C declarations + dlopen loader for the private MultitouchSupport framework.
@@ -17,6 +18,8 @@ let package = Package(
         .executableTarget(name: "mt-probe", dependencies: ["TbaredgeCore"]),
         // Try the real gestures (volume/brightness) from the terminal.
         .executableTarget(name: "edge-demo", dependencies: ["TbaredgeCore"]),
+        // The menu-bar app. Bundle and sign it with scripts/bundle.sh.
+        .executableTarget(name: "Tbaredge", dependencies: ["TbaredgeCore"]),
         .testTarget(name: "TbaredgeCoreTests", dependencies: ["TbaredgeCore"]),
     ]
 )

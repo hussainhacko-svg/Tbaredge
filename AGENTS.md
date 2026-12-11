@@ -7,7 +7,7 @@ A macOS menu-bar utility for MacBook trackpads. Sliding one finger up or down al
 Target hardware: 13" MacBook Air M4 (Mac16,12), macOS 27, trackpad 121.9 × 74.1 mm.
 
 ## Roadmap
-The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engine, volume, brightness and haptics are done and can be tried with `edge-demo`. Still to do: the menu-bar app, cursor freezing, pausing while typing, the on-screen indicator, and the Accessibility onboarding screen.
+The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engine, volume, brightness, haptics and a first menu-bar app (`Sources/Tbaredge`) are built. The app holds the cursor still during slides, has a typing pause, an on-screen indicator and sleep/wake handling, and needs **no permissions**. Still to do: confirm the typing pause on hardware, then Phase 2.
 
 ## Layout
 - `Sources/CMultitouch`: C declarations and a `dlopen` loader for the private MultitouchSupport framework
@@ -17,6 +17,8 @@ The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engi
 - `Sources/TbaredgeCore/System`: `SystemVolume` (CoreAudio), `DisplayBrightness` (DisplayServices), `Haptics`
 - `Sources/mt-probe`: prints raw contacts, used to tune the settings
 - `Sources/edge-demo`: terminal demo of the real gestures
+- `Sources/TbaredgeCore/EdgeController.swift`: connects the touch reader, engine, sliders and cursor freezer (no UI)
+- `Sources/Tbaredge`: the menu-bar app. Build and sign it with `scripts/bundle.sh` (output `build/Tbaredge.app`). `swift run` cannot test permissions or launch at login.
 - `Tests/TbaredgeCoreTests`: Swift Testing unit tests
 
 ## MUST rules
@@ -27,7 +29,7 @@ The full plan is in `docs/PLAN.md`. **Current phase: 1 (MVP).** The gesture engi
    - Idle CPU ≈ 0%, under 1% while sliding, memory around 20 MB.
    - Only write system values when they have actually changed (`minWriteDelta`).
 3. **Private API isolation.** Load private Apple frameworks (MultitouchSupport, DisplayServices, OSD) only through `dlopen`/`dlsym`, inside a dedicated wrapper that checks every symbol and fails cleanly (`init?`/`throws`). Never link them in `Package.swift` or the Xcode project. Each one needs a fallback or a clear error message.
-4. **Never break the normal trackpad.** Never seize the device or block touches, clicks, scrolling or gestures. The **only** allowed interference is blocking cursor movement while an edge slide is *active*, released as soon as the finger lifts.
+4. **Never break the normal trackpad.** Never seize the device or block touches, clicks, scrolling or gestures. The **only** allowed interference is holding the cursor in place while an edge slide is *active* (`CursorFreezer`), released as soon as the finger lifts. Never add features that need permissions (Accessibility, Input Monitoring) without asking the user: the app currently needs none.
 
 ## Decision log (do not change silently)
 These values were tuned with the user on real hardware. Propose changes; don't make them on your own.
@@ -42,6 +44,7 @@ These values were tuned with the user on real hardware. Propose changes; don't m
 | Haptics | One click exactly at each **10%** mark | Clicks every 1/16 felt like too much |
 | Palm limit | `zTotal` > **1.2** = palm | Edge fingertips peaked at 0.94; palms measured 1.24–1.86 |
 | Volume at 0% | Mutes; sliding up unmutes | Matches the keyboard volume keys |
+| Cursor during a slide | Put back at its starting point on every touch frame (`CursorFreezer.hold`); always on, no setting | Measured drift: hold 0 pt; `CGAssociateMouseAndMouseCursorPosition` up to 294 pt; event tap dropping `mouseMoved` (needed Accessibility) up to 93 pt. The user had the other two removed. |
 | Release | Free, open source on GitHub; Developer ID + notarization + Sparkle; not the Mac App Store | Private APIs rule out the App Store |
 
 ## Hardware testing

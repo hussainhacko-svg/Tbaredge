@@ -1,5 +1,6 @@
 @_exported import CMultitouch
 import Foundation
+import Synchronization
 
 /// A trackpad (or Magic Trackpad) reported by MultitouchSupport.
 public struct MultitouchDevice: @unchecked Sendable {
@@ -20,7 +21,7 @@ public struct MultitouchDevice: @unchecked Sendable {
 /// MultitouchSupport callbacks carry no context pointer, so only one bridge
 /// may be running per process.
 public final class MultitouchBridge: @unchecked Sendable {
-    public typealias Handler = (_ device: MultitouchDevice, _ touches: UnsafeBufferPointer<MTTouch>, _ timestamp: Double) -> Void
+    public typealias Handler = @Sendable (_ device: MultitouchDevice, _ touches: UnsafeBufferPointer<MTTouch>, _ timestamp: Double) -> Void
 
     public enum Failure: Error, CustomStringConvertible {
         case frameworkUnavailable(String)
@@ -35,8 +36,13 @@ public final class MultitouchBridge: @unchecked Sendable {
         }
     }
 
-    // Read on the MultitouchSupport thread; written only in start/stop.
-    nonisolated(unsafe) private static var active: (handler: Handler, devices: [MultitouchDevice])?
+    private struct Active: Sendable {
+        let handler: Handler
+        let devices: [MultitouchDevice]
+    }
+    // Read on the MultitouchSupport thread for every frame, written in start/stop
+    // (main thread). The lock is uncontended in practice and allocates nothing.
+    private static let active = Mutex<Active?>(nil)
 
     private let deviceList: CFArray   // keeps device refs alive
     public let devices: [MultitouchDevice]
@@ -61,12 +67,16 @@ public final class MultitouchBridge: @unchecked Sendable {
 
     /// Starts listening on `devices` (default: the built-in trackpad, else all).
     public func start(devices selected: [MultitouchDevice]? = nil, handler: @escaping Handler) throws(Failure) {
-        guard Self.active == nil else { throw .alreadyRunning }
         let targets = selected ?? {
             let builtIn = devices.filter(\.isBuiltIn)
             return builtIn.isEmpty ? devices : builtIn
         }()
-        Self.active = (handler, targets)
+        let claimed = Self.active.withLock { active -> Bool in
+            guard active == nil else { return false }
+            active = Active(handler: handler, devices: targets)
+            return true
+        }
+        guard claimed else { throw .alreadyRunning }
         for device in targets {
             CMTRegisterContactFrameCallback(device.ref, Self.frameCallback)
             CMTDeviceStart(device.ref)
@@ -81,14 +91,17 @@ public final class MultitouchBridge: @unchecked Sendable {
             CMTDeviceStop(device.ref)
         }
         running = []
-        Self.active = nil
+        Self.active.withLock { $0 = nil }
     }
 
     private static let frameCallback: MTContactCallbackFunction = { deviceRef, touches, count, timestamp, _ in
-        guard let active = MultitouchBridge.active,
-              let device = active.devices.first(where: { $0.ref == deviceRef }) else { return 0 }
+        let target = MultitouchBridge.active.withLock { active -> (Handler, MultitouchDevice)? in
+            guard let active, let device = active.devices.first(where: { $0.ref == deviceRef }) else { return nil }
+            return (active.handler, device)
+        }
+        guard let (handler, device) = target else { return 0 }
         let buffer = UnsafeBufferPointer(start: touches, count: Int(max(count, 0)))
-        active.handler(device, buffer, timestamp)
+        handler(device, buffer, timestamp)
         return 0
     }
 }
