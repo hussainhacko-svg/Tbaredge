@@ -1,9 +1,10 @@
 import SwiftUI
+import TbaredgeCore
 
-/// Menu-bar panel (design option B): on/off switch, a card per edge with the
-/// live level, Pause / Settings, and a one-line summary. It sits on the
-/// panel's window glass (StatusController), so cards use light fills, not
-/// glass on glass.
+/// Menu-bar panel (design option B): on/off switch, a row for the app in
+/// front with its own switch (Phase 3 option A), a card per edge with the live
+/// level, Pause / Settings, and a one-line summary. It sits on the panel's
+/// window glass (StatusController), so cards use light fills, not glass on glass.
 struct PanelView: View {
     @Bindable var model: AppModel
     let openSettings: () -> Void
@@ -21,11 +22,29 @@ struct PanelView: View {
                     .labelsHidden()
             }
 
+            if let app = model.frontApp {
+                HStack(spacing: 8) {
+                    Image(nsImage: AppIcon.image(for: app.bundleID))
+                        .resizable()
+                        .frame(width: 24, height: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("In \(app.name)").font(.callout.weight(.semibold)).lineLimit(1)
+                        Text(model.currentAssignment.summary).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("Edges in \(app.name)", isOn: $model.isOnInFrontApp)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
             HStack(spacing: 10) {
-                EdgeCard(side: "Left edge", title: "Brightness", symbol: "sun.max.fill",
-                         level: model.brightnessLevel, tint: EdgeStyle.brightness)
-                EdgeCard(side: "Right edge", title: "Volume", symbol: EdgeStyle.volumeSymbol(model.volumeLevel ?? 0),
-                         level: model.volumeLevel, tint: EdgeStyle.volume)
+                card(side: "Left edge", model.currentAssignment.left)
+                card(side: "Right edge", model.currentAssignment.right)
             }
 
             if let problem = model.problem {
@@ -59,6 +78,19 @@ struct PanelView: View {
         .padding(14)
         .frame(width: 320)
     }
+
+    private func card(side: String, _ action: EdgeAction) -> EdgeCard {
+        switch action {
+        case .volume:
+            EdgeCard(side: side, title: "Volume", symbol: EdgeStyle.volumeSymbol(model.volumeLevel ?? 0),
+                     level: model.volumeLevel, tint: EdgeStyle.volume)
+        case .brightness:
+            EdgeCard(side: side, title: "Brightness", symbol: "sun.max.fill",
+                     level: model.brightnessLevel, tint: EdgeStyle.brightness)
+        case .off:
+            EdgeCard(side: side, title: "Off", symbol: "nosign", level: nil, tint: .secondary)
+        }
+    }
 }
 
 private struct EdgeCard: View {
@@ -73,7 +105,7 @@ private struct EdgeCard: View {
             HStack {
                 Text(side)
                 Spacer()
-                Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? "–").monospacedDigit()
+                Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? (title == "Off" ? "" : "–")).monospacedDigit()
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -91,6 +123,7 @@ private struct EdgeCard: View {
         }
         .padding(10)
         .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .opacity(title == "Off" ? 0.55 : 1)
         .accessibilityElement(children: .combine)
     }
 }

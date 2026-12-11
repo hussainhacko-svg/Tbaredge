@@ -31,6 +31,14 @@ final class AppModel {
     var launchAtLogin: Bool {
         didSet { applyLaunchAtLogin() }
     }
+    /// What the edges do in apps without a rule.
+    var defaultAssignment: EdgeAssignment {
+        didSet { RuleStore.save(defaultAssignment, defaults); pushAssignment() }
+    }
+    /// Per-app rules, sorted by app name.
+    var appRules: [AppRule] {
+        didSet { RuleStore.save(appRules, defaults); pushAssignment() }
+    }
 
     // MARK: Live state
 
@@ -39,6 +47,8 @@ final class AppModel {
     private(set) var pausedUntil: Date?
     private(set) var problem: String?
     private(set) var trackpadStatus = "–"
+    /// The app in front (never Tbaredge); nil until one is known.
+    private(set) var frontApp: FrontApp?
 
     var isPaused: Bool { pausedUntil != nil }
     var isActive: Bool { enabled && !isPaused }
@@ -52,7 +62,38 @@ final class AppModel {
         return "Edges active"
     }
     var summaryLine: String {
-        "Edge width \(edgePercent)% · Haptics \(hapticsEnabled ? "every \(clickPercent)%" : "off")"
+        let rules = appRules.count
+        let tail = rules == 0 ? "Haptics \(hapticsEnabled ? "every \(clickPercent)%" : "off")"
+                              : "\(rules) app rule\(rules == 1 ? "" : "s")"
+        return "Edge width \(edgePercent)% · \(tail)"
+    }
+
+    /// What the edges do in the app in front right now.
+    var currentAssignment: EdgeAssignment {
+        frontApp.flatMap { rule(for: $0.bundleID)?.assignment } ?? defaultAssignment
+    }
+
+    /// The panel's switch for the app in front. Off saves a rule with both edges
+    /// off, remembering any custom rule it replaces; on puts that rule back, or
+    /// removes the Off rule so the app follows the default again.
+    var isOnInFrontApp: Bool {
+        get { !currentAssignment.isOff }
+        set {
+            guard let app = frontApp, newValue == currentAssignment.isOff else { return }
+            let existing = rule(for: app.bundleID)
+            if !newValue {
+                setRule(EdgeAssignment(left: .off, right: .off), for: app.bundleID, name: app.name)
+                if let index = appRules.firstIndex(where: { $0.bundleID == app.bundleID }) {
+                    appRules[index].beforeOff = existing?.assignment
+                }
+            } else if let previous = existing?.beforeOff {
+                setRule(previous, for: app.bundleID, name: app.name)
+            } else if existing != nil, !defaultAssignment.isOff {
+                removeRule(app.bundleID)
+            } else {
+                setRule(.standard, for: app.bundleID, name: app.name)
+            }
+        }
     }
 
     // MARK: Internals
@@ -68,6 +109,7 @@ final class AppModel {
     @ObservationIgnored private let brightnessReader = DisplayBrightness()
     @ObservationIgnored private var resumeWork: DispatchWorkItem?
     @ObservationIgnored private var trackpadWidthMM = 121.9
+    @ObservationIgnored private var frontAppObserver: FrontmostAppObserver?
 
     private enum Keys {
         static let enabled = "enabled", edgePercent = "edgePercent", sensitivity = "sensitivity"
@@ -90,6 +132,8 @@ final class AppModel {
         clickPercent = defaults.integer(forKey: Keys.clickPercent)
         typingPause = defaults.double(forKey: Keys.typingPause)
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        defaultAssignment = RuleStore.loadDefault(defaults)
+        appRules = RuleStore.loadRules(defaults)
         controller = EdgeController(volume: SystemVolume(), brightness: DisplayBrightness())
         controller.setTuning(tuning)   // applied before the first touch frame is handled
 
@@ -105,6 +149,11 @@ final class AppModel {
     }
 
     func launch() {
+        frontAppObserver = FrontmostAppObserver { [weak self] app in
+            self?.frontApp = app
+            self?.pushAssignment()
+        }
+        pushAssignment()
         updateRunning()
         if !controller.hasBrightness { problem = "Brightness control unavailable on this macOS version" }
         refreshLevels()
@@ -181,7 +230,32 @@ final class AppModel {
         hud.show(edge: edge, control: control, level: level)
     }
 
+    // MARK: Per-app rules
+
+    func rule(for bundleID: String) -> AppRule? {
+        appRules.first { $0.bundleID == bundleID }
+    }
+
+    /// Adds or replaces the rule for an app.
+    func setRule(_ assignment: EdgeAssignment, for bundleID: String, name: String) {
+        if let index = appRules.firstIndex(where: { $0.bundleID == bundleID }) {
+            appRules[index].assignment = assignment
+            appRules[index].beforeOff = nil
+        } else {
+            appRules.append(AppRule(bundleID: bundleID, name: name, assignment: assignment))
+            appRules.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    func removeRule(_ bundleID: String) {
+        appRules.removeAll { $0.bundleID == bundleID }
+    }
+
     // MARK: Settings side effects
+
+    private func pushAssignment() {
+        controller.setAssignment(currentAssignment)
+    }
 
     private var tuning: EdgeController.Tuning {
         var tuning = EdgeController.Tuning()

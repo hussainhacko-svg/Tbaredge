@@ -1,8 +1,22 @@
 import SwiftUI
 import TbaredgeCore
 
-/// Settings window: edges, feedback, typing and general.
+/// Settings window: a General tab and an Apps tab (per-app rules).
 struct SettingsView: View {
+    let model: AppModel
+
+    var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") { GeneralSettingsView(model: model) }
+            Tab("Apps", systemImage: "square.grid.2x2") { AppsSettingsView(model: model) }
+        }
+        .frame(width: 520, height: 600)
+        .onAppear { model.refreshStatus() }
+    }
+}
+
+/// Edges, feedback, typing and status.
+private struct GeneralSettingsView: View {
     @Bindable var model: AppModel
 
     var body: some View {
@@ -69,8 +83,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 600)
-        .onAppear { model.refreshStatus() }
     }
 
     private var edgeBinding: Binding<Double> {
