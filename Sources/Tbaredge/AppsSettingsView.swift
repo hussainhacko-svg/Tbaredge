@@ -28,11 +28,20 @@ struct AppsSettingsView: View {
                 RuleRow(icon: NSWorkspace.shared.icon(for: .application), name: "All other apps", note: "default",
                         assignment: $model.defaultAssignment, brightnessAvailable: model.brightnessAvailable)
                     .selectionDisabled()
-                ForEach($model.appRules) { $rule in
+                ForEach(model.appRules) { rule in
                     RuleRow(icon: AppIcon.image(for: rule.bundleID), name: rule.name, note: note(rule.assignment),
-                            assignment: $rule.assignment, brightnessAvailable: model.brightnessAvailable)
+                            assignment: Binding(
+                                get: { model.rule(for: rule.bundleID)?.assignment ?? rule.assignment },
+                                set: { model.setRule($0, for: rule.bundleID, name: rule.name) }
+                            ),
+                            brightnessAvailable: model.brightnessAvailable)
                         .tag(rule.bundleID)
-                        .contextMenu { Button("Remove") { model.removeRule(rule.bundleID) } }
+                        .contextMenu {
+                            Button("Remove") {
+                                if selection == rule.bundleID { selection = nil }
+                                model.removeRule(rule.bundleID)
+                            }
+                        }
                 }
             }
             .listStyle(.bordered)
@@ -67,9 +76,10 @@ struct AppsSettingsView: View {
         panel.prompt = "Add"
         guard panel.runModal() == .OK else { return }
         for url in panel.urls {
-            guard let id = Bundle(url: url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier,
-                  model.rule(for: id) == nil else { continue }
-            let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            guard let id = Bundle(url: url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { continue }
+            if model.rule(for: id) != nil { selection = id; continue }
+            let raw = FileManager.default.displayName(atPath: url.path)
+            let name = raw.hasSuffix(".app") ? String(raw.dropLast(4)) : raw
             model.setRule(model.defaultAssignment, for: id, name: name)
             selection = id
         }
@@ -98,9 +108,14 @@ private struct RuleRow: View {
     }
 
     private func picker(_ label: String, _ action: Binding<EdgeAction>) -> some View {
-        Picker(label, selection: action) {
-            ForEach(EdgeAction.allCases.filter { $0 != .brightness || brightnessAvailable }, id: \.self) { action in
-                Text(action.title).tag(action)
+        let options = EdgeAction.allCases.filter {
+            $0 != .brightness || brightnessAvailable || action.wrappedValue == .brightness
+        }
+        return Picker(label, selection: action) {
+            ForEach(options, id: \.self) { choice in
+                Text(choice.title)
+                    .tag(choice)
+                    .disabled(choice == .brightness && !brightnessAvailable)
             }
         }
         .labelsHidden()

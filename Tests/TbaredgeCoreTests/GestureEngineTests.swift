@@ -95,10 +95,10 @@ private func total(_ events: [EdgeEvent]) -> Double {
 }
 
 final class FakeLevel: LevelControl, @unchecked Sendable {
-    let name = "fake"
+    let name: String
     var value: Double
     var writes = 0
-    init(_ v: Double) { value = v }
+    init(_ v: Double, name: String = "fake") { value = v; self.name = name }
     func readLevel() -> Double? { value }
     func writeLevel(_ level: Double) { value = level; writes += 1 }
 }

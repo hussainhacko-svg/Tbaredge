@@ -29,7 +29,7 @@ private func feed(_ controller: EdgeController, _ frames: [[MTTouch]]) {
 }
 
 private func makeController() -> (EdgeController, volume: FakeLevel, brightness: FakeLevel) {
-    let volume = FakeLevel(0.5), brightness = FakeLevel(0.5)
+    let volume = FakeLevel(0.5, name: "volume"), brightness = FakeLevel(0.5, name: "brightness")
     var tuning = EdgeController.Tuning()
     tuning.hapticsEnabled = false
     tuning.typingPause = 0
@@ -89,4 +89,34 @@ private func makeController() -> (EdgeController, volume: FakeLevel, brightness:
     let writes = volume.writes
     feed(controller, slide(on: .right))          // next slide: right edge is off
     #expect(volume.writes == writes)
+}
+
+@Test func swappedAssignmentDuringSlideKeepsControlUntilLiftOff() {
+    let (controller, volume, brightness) = makeController()
+    let controls = Mutex<[String]>([])
+    controller.onLevel = { _, control, _ in controls.withLock { $0.append(control) } }
+    let frames = slide(on: .right)
+    feed(controller, Array(frames.prefix(3)))    // active on volume
+    controller.setAssignment(EdgeAssignment(left: .volume, right: .brightness))
+    feed(controller, Array(frames.dropFirst(3))) // finishes on volume
+    #expect(abs(volume.value - 0.9) < 1e-6)
+    #expect(brightness.writes == 0)
+    #expect(controls.withLock { $0 }.allSatisfy { $0 == "volume" })
+    feed(controller, slide(on: .right))          // next slide drives brightness
+    #expect(abs(brightness.value - 0.9) < 1e-6)
+    #expect(controls.withLock { $0.last } == "brightness")
+}
+
+@Test func candidateOnEdgeTurnedOffNeverStarts() {
+    let (controller, volume, brightness) = makeController()
+    let reports = Atomic<Int>(0)
+    let ends = Atomic<Int>(0)
+    controller.onLevel = { _, _, _ in reports.add(1, ordering: .relaxed) }
+    controller.onEnd = { _ in ends.add(1, ordering: .relaxed) }
+    let frames = slide(on: .right)
+    feed(controller, Array(frames.prefix(1)))    // finger landed (armed, not yet active)
+    controller.setAssignment(EdgeAssignment(left: .brightness, right: .off))
+    feed(controller, Array(frames.dropFirst(1))) // moves past activation threshold, then lifts
+    #expect(volume.writes == 0 && brightness.writes == 0)
+    #expect(reports.load(ordering: .relaxed) == 0 && ends.load(ordering: .relaxed) == 0)
 }

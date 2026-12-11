@@ -91,7 +91,8 @@ final class AppModel {
             } else if existing != nil, !defaultAssignment.isOff {
                 removeRule(app.bundleID)
             } else {
-                setRule(.standard, for: app.bundleID, name: app.name)
+                let fallback = brightnessAvailable ? EdgeAssignment.standard : EdgeAssignment(left: .off, right: .volume)
+                setRule(fallback, for: app.bundleID, name: app.name)
             }
         }
     }
