@@ -52,7 +52,9 @@ final class Demo: @unchecked Sendable {
                 break
             case .began(let edge):
                 guard let slider = sliders[edge] else { return }
-                slider.begin()
+                guard slider.begin() else {
+                    print("\(slider.control.name): level can't be read, slide ignored"); return
+                }
                 print("\(slider.control.name): start at \(percent(slider.level))")
             case .moved(let edge, let delta):
                 sliders[edge]?.move(by: delta)

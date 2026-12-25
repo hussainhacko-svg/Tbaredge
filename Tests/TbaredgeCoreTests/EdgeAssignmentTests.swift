@@ -120,3 +120,51 @@ private func makeController() -> (EdgeController, volume: FakeLevel, brightness:
     #expect(volume.writes == 0 && brightness.writes == 0)
     #expect(reports.load(ordering: .relaxed) == 0 && ends.load(ordering: .relaxed) == 0)
 }
+
+@Test func stopDuringSlideForgetsIt() {
+    let (controller, volume, _) = makeController()
+    feed(controller, Array(slide(on: .right).prefix(3)))   // active on volume
+    let value = volume.value, writes = volume.writes
+    controller.stop()                                      // sleep, pause or off: no lift-off frame arrives
+    feed(controller, [frame(0.5, 0.9), frame(0.5, 0.2), []])   // new touch mid-trackpad reusing the path ID
+    #expect(volume.value == value && volume.writes == writes)
+    feed(controller, slide(on: .right))                    // the next real slide still works
+    #expect(volume.writes > writes)
+}
+
+@Test func stopBeforeActivationForgetsTheCandidate() {
+    let (controller, volume, _) = makeController()
+    feed(controller, [frame(0.98, 0.2)])                   // armed, not yet active
+    controller.stop()
+    feed(controller, [frame(0.94, 0.9), frame(0.94, 0.95), []])   // lands outside the strip
+    #expect(volume.writes == 0)
+}
+
+/// An output without software volume: its level can't be read.
+private final class UnreadableLevel: LevelControl, @unchecked Sendable {
+    let name = "volume"
+    var writes = 0
+    func readLevel() -> Double? { nil }
+    func writeLevel(_ level: Double) { writes += 1 }
+}
+
+@Test func unreadableLevelIsNeverGuessed() {
+    let volume = UnreadableLevel()
+    var tuning = EdgeController.Tuning()
+    tuning.hapticsEnabled = false
+    tuning.typingPause = 0
+    let controller = EdgeController(volume: volume, brightness: nil, tuning: tuning)
+    let calls = Atomic<Int>(0)
+    controller.onLevel = { _, _, _ in calls.add(1, ordering: .relaxed) }
+    controller.onEnd = { _ in calls.add(1, ordering: .relaxed) }
+    feed(controller, slide(on: .right))
+    #expect(volume.writes == 0 && calls.load(ordering: .relaxed) == 0)
+}
+
+@Test func sliderIgnoresMovesWhenLevelIsUnreadable() {
+    let control = UnreadableLevel()
+    let slider = LevelSlider(control: control)
+    slider.begin()
+    slider.move(by: 0.3)
+    #expect(control.writes == 0)
+}

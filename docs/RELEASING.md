@@ -23,7 +23,7 @@ This creates an Ed25519 keypair in your macOS Keychain and prints the public key
 .build/artifacts/sparkle/Sparkle/bin/generate_keys -x sparkle_eddsa_private.key
 ```
 
-Store its contents in the `SPARKLE_PRIVATE_KEY` GitHub secret, delete the local file, and store the public key in `SPARKLE_PUBLIC_KEY` (or commit it into `Resources/Info.plist` under `SUPublicEDKey`).
+Store its contents in the `SPARKLE_PRIVATE_KEY` GitHub secret, delete the local file, and commit the public key into `Resources/Info.plist` under `SUPublicEDKey` (it isn't secret). With it committed, every release, local or CI, stops unless it can also publish a signed update feed. The `SPARKLE_PUBLIC_KEY` secret can override it, but doesn't protect local releases. The two keys must be set together: the release stops if one is missing or they don't match, because installed copies would reject the update.
 
 ### 2. Apple Developer ID & notarization
 1. Create a **Developer ID Application** certificate in Apple Developer and export it from Keychain Access as a `.p12` file.
@@ -56,7 +56,7 @@ Add these repository secrets in **Settings → Secrets and variables → Actions
 ## Cutting a release
 
 ### Via GitHub Actions (recommended)
-1. Update `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` and commit on `main`.
+1. Update `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` and commit on `main`. `CFBundleVersion` must go up every time, because Sparkle compares it; the workflow stops if it isn't higher than the latest release.
 2. Tag and push:
 
 ```sh
@@ -65,6 +65,8 @@ git push origin v0.3.0
 ```
 
 `.github/workflows/release.yml` runs `swift test`, builds a universal `.app`, signs and notarizes it (when secrets are present), builds the DMG, ZIP, `appcast.xml`, and `SHA256SUMS.txt`, and publishes the GitHub Release.
+
+A tag with a suffix, such as `v0.4.0-beta.1`, is published as a pre-release and is not offered to existing users.
 
 You can also run the workflow manually via **Actions → Release → Run workflow** to inspect build artifacts without creating a GitHub Release.
 
@@ -75,7 +77,6 @@ You can also run the workflow manually via **Actions → Release → Run workflo
 TBAREDGE_SIGN_IDENTITY=- scripts/release.sh 0.3.0 3
 
 # Signed, notarized, with Sparkle appcast from Keychain
-TBAREDGE_UNIVERSAL=1 \
 TBAREDGE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
 APPLE_NOTARY_PROFILE="tbaredge-notary" \
 TBAREDGE_SPARKLE_PUBLIC_KEY="<public-key>" \
@@ -83,4 +84,4 @@ SPARKLE_KEYCHAIN=1 \
 scripts/release.sh 0.3.0 3
 ```
 
-Outputs are written to `build/release/`.
+Outputs are written to `build/release/`. Builds are universal unless `TBAREDGE_UNIVERSAL=0`. Without `TBAREDGE_SIGN_IDENTITY`, the script uses your Developer ID certificate if you have one and otherwise signs ad-hoc; it never picks an Apple Development certificate.

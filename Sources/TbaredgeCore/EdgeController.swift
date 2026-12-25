@@ -41,6 +41,8 @@ public final class EdgeController: @unchecked Sendable {
     /// The slider of the slide in progress (nil when idle or on an Off edge).
     private var activeSlider: LevelSlider?
     private var lastPercent = -1
+    /// Set by start/stop: the next touch frame first forgets the previous session's slide.
+    private let pendingReset = Atomic<Bool>(false)
     private let pendingTuning = Mutex<Tuning?>(nil)
     private let pendingAssignment = Mutex<EdgeAssignment?>(nil)
     // Touch thread only, copied from Tuning.
@@ -95,6 +97,8 @@ public final class EdgeController: @unchecked Sendable {
     public func start() throws {
         guard bridge == nil else { return }
         let bridge = try MultitouchBridge()
+        // Also here: a frame still in flight during stop() may have used up its reset.
+        pendingReset.store(true, ordering: .releasing)
         try bridge.start { [unowned self] device, touches, _ in
             self.handle(device, touches)
         }
@@ -111,6 +115,8 @@ public final class EdgeController: @unchecked Sendable {
         if bridge != nil { Self.log.notice("stopped") }
         bridge?.stop()
         bridge = nil
+        // No lift-off frame will arrive for a slide in progress.
+        pendingReset.store(true, ordering: .releasing)
         freezer.release()
     }
 
@@ -167,6 +173,11 @@ public final class EdgeController: @unchecked Sendable {
 
     /// One touch frame (internal so tests can feed synthetic frames).
     func process(_ touches: UnsafeBufferPointer<MTTouch>, widthMM: Double, heightMM: Double) {
+        if pendingReset.exchange(false, ordering: .acquiringAndReleasing) {
+            engine.reset()
+            activeSlider = nil
+            freezer.release()
+        }
         if let tuning = pendingTuning.withLock({ pending -> Tuning? in
             defer { pending = nil }
             return pending
@@ -187,9 +198,12 @@ public final class EdgeController: @unchecked Sendable {
             case .began(let edge):
                 // A candidate on an edge that was just turned off never starts.
                 guard let slider = sliders[assignment[edge]] else { return }
+                guard slider.begin() else {
+                    Self.log.notice("slide ignored: \(slider.control.name, privacy: .public) can't be read")
+                    return
+                }
                 activeSlider = slider
                 freezer.freeze()
-                slider.begin()
                 lastPercent = -1
                 slideClicks = 0
                 Self.log.notice("slide began: \(edge.rawValue, privacy: .public) edge, \(slider.control.name, privacy: .public) \(Int(slider.level * 100))%")
