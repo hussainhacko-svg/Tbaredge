@@ -8,6 +8,7 @@ import TbaredgeCore
 struct PanelView: View {
     @Bindable var model: AppModel
     let openSettings: () -> Void
+    let showUpdate: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -51,6 +52,14 @@ struct PanelView: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
+            }
+
+            if let version = model.updater.waitingVersion {
+                Button { showUpdate() } label: {
+                    Label("Tbaredge \(version) is available…", systemImage: "arrow.down.circle.fill")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
             }
 
             HStack(spacing: 8) {

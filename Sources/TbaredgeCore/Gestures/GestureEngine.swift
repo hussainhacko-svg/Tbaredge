@@ -48,6 +48,12 @@ public struct GestureEngine: Sendable {
         return false
     }
 
+    /// Forgets any touch or slide in progress without reporting an end.
+    public mutating func reset() {
+        state = .idle
+        previousTouching.removeAll(keepingCapacity: true)
+    }
+
     public mutating func process(_ touches: UnsafeBufferPointer<MTTouch>,
                                  widthMM: Double, heightMM: Double,
                                  emit: (EdgeEvent) -> Void) {

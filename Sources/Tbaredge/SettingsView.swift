@@ -11,7 +11,6 @@ struct SettingsView: View {
             Tab("Apps", systemImage: "square.grid.2x2") { AppsSettingsView(model: model) }
         }
         .frame(width: 520, height: 600)
-        .onAppear { model.refreshStatus() }
     }
 }
 
@@ -73,6 +72,11 @@ private struct GeneralSettingsView: View {
                     Text("Stops a resting palm from changing the volume")
                 }
                 Toggle("Launch at login", isOn: $model.launchAtLogin)
+                if let problem = model.loginProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
 
             Section("Updates") {
@@ -117,6 +121,7 @@ enum SettingsWindow {
     private static var window: NSWindow?
 
     static func show(model: AppModel) {
+        model.refreshStatus()   // every time: the window is kept after closing
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)

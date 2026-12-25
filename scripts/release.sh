@@ -2,19 +2,21 @@
 # Builds release artifacts in build/release/:
 #   - Tbaredge-<version>.zip   (Sparkle update archive)
 #   - Tbaredge-<version>.dmg   (drag-to-Applications disk image)
-#   - appcast.xml              (when SPARKLE_PRIVATE_KEY or SPARKLE_KEYCHAIN=1 is set)
+#   - appcast.xml              (when Sparkle keys are set)
 #   - SHA256SUMS.txt
 #
 # Usage:
 #   scripts/release.sh [version] [build_number]
 #
 # Signing & notarization (optional — falls back to ad-hoc if unset):
-#   TBAREDGE_SIGN_IDENTITY     Developer ID Application identity
+#   TBAREDGE_SIGN_IDENTITY     Developer ID Application identity (auto-detected; "-" for ad-hoc)
 #   APPLE_NOTARY_PROFILE       keychain profile from `xcrun notarytool store-credentials`
 #   -- or for CI --
 #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
 #
-# Sparkle (optional):
+# TBAREDGE_UNIVERSAL=0         build for this Mac's architecture only (default: universal)
+#
+# Sparkle (optional, but the public and private key must be given together):
 #   TBAREDGE_SPARKLE_PUBLIC_KEY  public EdDSA key injected into Info.plist
 #   SPARKLE_PRIVATE_KEY          private EdDSA key (passed on stdin to generate_appcast)
 #   SPARKLE_KEYCHAIN=1           read private EdDSA key from macOS Keychain instead
@@ -27,6 +29,19 @@ plist_build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Resources/Info
 version=${1:-${TBAREDGE_VERSION:-$plist_version}}
 build_num=${2:-${TBAREDGE_BUILD:-$plist_build}}
 repo_url=${TBAREDGE_REPO_URL:-"https://github.com/hussainhacko-svg/Tbaredge"}
+
+# The app reads its update feed from the latest release, so an app with a public
+# key needs a signed appcast.xml in every release, and the reverse.
+public_key=${TBAREDGE_SPARKLE_PUBLIC_KEY:-$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" Resources/Info.plist)}
+make_appcast=0
+if [[ -n "${SPARKLE_PRIVATE_KEY:-}" || "${SPARKLE_KEYCHAIN:-0}" == "1" ]]; then make_appcast=1; fi
+if [[ "$make_appcast" == "1" && -z "$public_key" ]]; then
+    echo "error: a Sparkle private key is set but no public key (TBAREDGE_SPARKLE_PUBLIC_KEY)" >&2
+    exit 1
+elif [[ "$make_appcast" == "0" && -n "$public_key" ]]; then
+    echo "error: a Sparkle public key is set but no private key (SPARKLE_PRIVATE_KEY or SPARKLE_KEYCHAIN=1)" >&2
+    exit 1
+fi
 
 has_notary=0
 if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then
@@ -48,11 +63,20 @@ notarize_file() {
     fi
 }
 
-# Resolve signing identity up front so both the app bundle and DMG use it.
+# Resolve signing identity up front so both the app bundle and DMG use it. Only
+# Developer ID: Gatekeeper blocks Apple Development builds on other Macs.
 if [[ -z "${TBAREDGE_SIGN_IDENTITY:-}" ]]; then
     detected_identity=$(security find-identity -p codesigning -v \
-        | awk '/Developer ID Application|Apple Development/ { print $2; exit }' || true)
+        | awk '/Developer ID Application/ { print $2; exit }' || true)
     export TBAREDGE_SIGN_IDENTITY="${detected_identity:--}"
+fi
+
+if [[ "$TBAREDGE_SIGN_IDENTITY" == "-" ]]; then
+    echo "note: no Developer ID identity; ad-hoc signing"
+    if [[ "$has_notary" == "1" ]]; then
+        echo "note: notarization skipped (Apple rejects ad-hoc signed apps)"
+        has_notary=0
+    fi
 fi
 
 # Use secure timestamps whenever a real signing identity or notarization is requested.
@@ -62,6 +86,7 @@ fi
 
 export TBAREDGE_VERSION="$version"
 export TBAREDGE_BUILD="$build_num"
+export TBAREDGE_UNIVERSAL="${TBAREDGE_UNIVERSAL:-1}"
 
 scripts/bundle.sh release
 
@@ -84,7 +109,7 @@ if [[ "$has_notary" == "1" ]]; then
     rm -f "$zip_path"
     ditto -c -k --sequesterRsrc --keepParent "$app" "$zip_path"
 else
-    echo "note: notarization skipped (set APPLE_NOTARY_PROFILE or APPLE_ID/APPLE_TEAM_ID/APPLE_APP_PASSWORD)"
+    echo "note: not notarized (needs a Developer ID identity and APPLE_NOTARY_PROFILE or APPLE_ID/APPLE_TEAM_ID/APPLE_APP_PASSWORD)"
 fi
 
 # 3. Create drag-to-Applications DMG.
@@ -106,7 +131,7 @@ fi
 
 # 4. Generate Sparkle appcast.xml from the ZIP alone when a signing key is available.
 appcast_tool=".build/artifacts/sparkle/Sparkle/bin/generate_appcast"
-if [[ -n "${SPARKLE_PRIVATE_KEY:-}" || "${SPARKLE_KEYCHAIN:-0}" == "1" ]]; then
+if [[ "$make_appcast" == "1" ]]; then
     if [[ ! -x "$appcast_tool" ]]; then
         echo "error: Sparkle generate_appcast not found at $appcast_tool" >&2
         exit 1
@@ -125,6 +150,12 @@ if [[ -n "${SPARKLE_PRIVATE_KEY:-}" || "${SPARKLE_KEYCHAIN:-0}" == "1" ]]; then
         "$appcast_tool" "${appcast_args[@]}" "$appcast_stage"
     fi
     rm -rf "$appcast_stage"
+    # generate_appcast only warns when the keys don't match and leaves the entry unsigned.
+    if ! grep -q 'sparkle:edSignature="' "$out/appcast.xml"; then
+        rm -f "$out/appcast.xml"
+        echo "error: the appcast is not signed; do the Sparkle public and private keys match?" >&2
+        exit 1
+    fi
     echo "generated $out/appcast.xml"
 else
     echo "note: appcast.xml skipped (set SPARKLE_PRIVATE_KEY or SPARKLE_KEYCHAIN=1)"

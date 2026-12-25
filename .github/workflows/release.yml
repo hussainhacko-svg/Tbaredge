@@ -11,7 +11,7 @@ on:
         required: false
         type: string
       build_number:
-        description: "CFBundleVersion (defaults to GitHub run number)"
+        description: "CFBundleVersion (defaults to Info.plist)"
         required: false
         type: string
 
@@ -28,21 +28,49 @@ jobs:
 
       - name: Resolve version
         id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD: ${{ inputs.build_number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             tag="${GITHUB_REF_NAME}"
             version="${tag#v}"
           else
             tag=""
-            version="${{ inputs.version }}"
+            version="$INPUT_VERSION"
             if [[ -z "$version" ]]; then
               version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
             fi
           fi
-          build_num="${{ inputs.build_number }}"
+          build_num="$INPUT_BUILD"
           if [[ -z "$build_num" ]]; then
-            build_num="${GITHUB_RUN_NUMBER}"
+            build_num=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Resources/Info.plist)
           fi
+
+          # Checked here so later steps only ever see plain version strings.
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version must look like 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
+          if [[ ! "$build_num" =~ ^[0-9]+$ ]]; then
+            echo "::error::Build number must be a whole number"
+            exit 1
+          fi
+
+          # Sparkle only offers updates with a higher CFBundleVersion.
+          if [[ -n "$tag" ]]; then
+            latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+            if [[ -n "$latest" && "$latest" != "$tag" ]] \
+                && gh release download "$latest" --pattern appcast.xml --output "$RUNNER_TEMP/latest.xml" 2>/dev/null; then
+              shipped=$(sed -nE 's/.*<sparkle:version>([0-9]+)<.*/\1/p' "$RUNNER_TEMP/latest.xml" | sort -n | tail -1)
+              if [[ -n "$shipped" ]] && (( 10#$build_num <= 10#$shipped )); then
+                echo "::error::CFBundleVersion $build_num must be higher than $shipped (released in $latest); bump it in Resources/Info.plist"
+                exit 1
+              fi
+            fi
+          fi
+
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build_num" >> "$GITHUB_OUTPUT"
@@ -100,7 +128,9 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           TBAREDGE_SPARKLE_PUBLIC_KEY: ${{ secrets.SPARKLE_PUBLIC_KEY }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: scripts/release.sh "${{ steps.meta.outputs.version }}" "${{ steps.meta.outputs.build }}"
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_BUILD: ${{ steps.meta.outputs.build }}
+        run: scripts/release.sh "$RELEASE_VERSION" "$RELEASE_BUILD"
 
       - name: Clean up signing keychain
         if: always() && steps.signing.outputs.keychain != ''
@@ -113,15 +143,19 @@ jobs:
           path: build/release/*
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          tag="${{ steps.meta.outputs.tag }}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" build/release/* --clobber
+          # Pre-releases never become "latest", which is where the update feed is read from.
+          flags=(--generate-notes)
+          if [[ "$RELEASE_VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/release/* --clobber
           else
-            gh release create "$tag" build/release/* \
-              --title "Tbaredge ${{ steps.meta.outputs.version }}" \
-              --generate-notes
+            gh release create "$TAG" build/release/* \
+              --title "Tbaredge $RELEASE_VERSION" \
+              "${flags[@]}"
           fi

@@ -14,15 +14,15 @@ final class StatusController: NSObject {
     init(model: AppModel) {
         self.model = model
         super.init()
-        item.button?.image = MenuBarSymbol.active
         item.button?.target = self
         item.button?.action = #selector(toggle)
         model.onStateChange = { [weak self] in self?.updateIcon() }
+        model.updater.onWaitingUpdateChange = { [weak self] in self?.updateIcon() }
         updateIcon()
     }
 
     private func updateIcon() {
-        item.button?.image = model.isActive ? MenuBarSymbol.active : MenuBarSymbol.inactive
+        item.button?.image = MenuBarSymbol.image(active: model.isActive, updateWaiting: model.updater.waitingVersion != nil)
     }
 
     @objc private func toggle() {
@@ -53,6 +53,9 @@ final class StatusController: NSObject {
         let view = PanelView(model: model, openSettings: { [weak self] in
             self?.close()
             self?.model.openSettings()
+        }, showUpdate: { [weak self] in
+            self?.close()
+            self?.model.updater.checkForUpdates()
         })
         let hosting = NSHostingView(rootView: view)
         hosting.layoutSubtreeIfNeeded()

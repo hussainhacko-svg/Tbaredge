@@ -63,6 +63,12 @@ private struct WelcomeView: View {
                 Tip(title: "Typing is safe", detail: "Edges pause after a key")
             }
 
+            if let problem = model.loginProblem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+
             HStack {
                 Toggle("Launch at login", isOn: $model.launchAtLogin)
                     .toggleStyle(.checkbox)

@@ -12,6 +12,10 @@ import TbaredgeCore
 final class HUDController {
     private var panel: NSPanel?
     private let state = HUDState()
+    /// Whether the indicator should be on screen. Kept separately because the
+    /// window's alpha is still 0 when a quick slide ends before the fade-in starts.
+    private var isShown = false
+    private var isFadingIn = false
     static let size = NSSize(width: 64, height: 232)
 
     func show(edge: TbaredgeCore.Edge, control: String, level: Double) {
@@ -19,17 +23,32 @@ final class HUDController {
         state.level = level
         let panel = self.panel ?? makePanel()
         position(panel, edge: edge)
-        if panel.alphaValue < 1 || !panel.isVisible {
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                panel.animator().alphaValue = 1
+        guard !isShown else { return }
+        isShown = true
+        panel.orderFrontRegardless()
+        guard !isFadingIn else { return }
+        isFadingIn = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            panel.animator().alphaValue = 1
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isFadingIn = false
+                if !self.isShown { self.animateOut() }
             }
         }
     }
 
+    /// Fades out; a fade-in still running finishes first, so a quick slide shows briefly.
     func fadeOut() {
-        guard let panel, panel.alphaValue > 0 else { return }
+        guard isShown else { return }
+        isShown = false
+        if !isFadingIn { animateOut() }
+    }
+
+    private func animateOut() {
+        guard let panel else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 1.0
             panel.animator().alphaValue = 0

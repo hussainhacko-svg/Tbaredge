@@ -28,8 +28,10 @@ final class AppModel {
     var typingPause: Double {
         didSet { defaults.set(typingPause, forKey: Keys.typingPause); pushTuning() }
     }
+    /// Always shows what macOS has registered, not just what was asked for.
     var launchAtLogin: Bool {
-        didSet { applyLaunchAtLogin() }
+        get { loginItemEnabled }
+        set { setLaunchAtLogin(newValue) }
     }
     /// What the edges do in apps without a rule.
     var defaultAssignment: EdgeAssignment {
@@ -46,8 +48,11 @@ final class AppModel {
     private(set) var brightnessLevel: Double?
     private(set) var pausedUntil: Date?
     private(set) var problem: String?
+    /// Why launch at login could not be changed (nil: no problem).
+    private(set) var loginProblem: String?
+    private var loginItemEnabled: Bool
     private(set) var trackpadStatus = "–"
-    /// The app in front (never Tbaredge); nil until one is known.
+    /// The app in front (never Tbaredge); nil when unknown or without a bundle ID.
     private(set) var frontApp: FrontApp?
 
     var isPaused: Bool { pausedUntil != nil }
@@ -133,7 +138,7 @@ final class AppModel {
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
         clickPercent = defaults.integer(forKey: Keys.clickPercent)
         typingPause = defaults.double(forKey: Keys.typingPause)
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        loginItemEnabled = SMAppService.mainApp.status == .enabled
         defaultAssignment = RuleStore.loadDefault(defaults)
         appRules = RuleStore.loadRules(defaults)
         controller = EdgeController(volume: SystemVolume(), brightness: DisplayBrightness())
@@ -223,12 +228,17 @@ final class AppModel {
     }
 
     func refreshStatus() {
+        loginItemEnabled = SMAppService.mainApp.status == .enabled   // may change in System Settings
+        if loginItemEnabled { loginProblem = nil }
         trackpadStatus = controller.isRunning ? "Listening (\(controller.frameCount) touch frames)" : (isActive ? "Not available" : "Stopped")
         if let width = controller.trackpadWidthMM { trackpadWidthMM = width }
     }
 
     private func levelChanged(edge: TbaredgeCore.Edge, control: String, level: Double) {
         if control == "brightness" { brightnessLevel = level } else { volumeLevel = level }
+        // A level still queued when listening stopped must not bring the
+        // indicator back: no lift-off would follow to hide it.
+        guard controller.isRunning else { return }
         hud.show(edge: edge, control: control, level: level)
     }
 
@@ -273,13 +283,19 @@ final class AppModel {
         controller.setTuning(tuning)
     }
 
-    private func applyLaunchAtLogin() {
+    private func setLaunchAtLogin(_ on: Bool) {
         let service = SMAppService.mainApp
+        loginItemEnabled = on   // so the switch redraws even if it has to go back
+        loginProblem = nil
         do {
-            if launchAtLogin, service.status != .enabled { try service.register() }
-            if !launchAtLogin, service.status == .enabled { try service.unregister() }
+            if on, service.status != .enabled { try service.register() }
+            if !on, service.status == .enabled { try service.unregister() }
         } catch {
-            problem = "Launch at login: \(error.localizedDescription)"
+            loginProblem = "Launch at login: \(error.localizedDescription)"
+        }
+        loginItemEnabled = service.status == .enabled
+        if on, service.status == .requiresApproval {
+            loginProblem = "Launch at login: allow Tbaredge in System Settings › General › Login Items"
         }
     }
 }

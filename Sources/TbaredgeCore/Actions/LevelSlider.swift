@@ -19,16 +19,25 @@ public final class LevelSlider: @unchecked Sendable {
     public private(set) var level: Double = 0
     private var lastWritten: Double = 0
     private var lastStep = 0
+    /// False when the level could not be read, so moves are ignored.
+    private var isReadable = false
 
     public init(control: LevelControl) { self.control = control }
 
-    public func begin() {
-        level = control.readLevel() ?? 0.5
+    /// Reads the current level. Returns false when it can't be read (e.g. an
+    /// output without software volume); moves then do nothing, never a guess.
+    @discardableResult
+    public func begin() -> Bool {
+        guard let current = control.readLevel() else { isReadable = false; return false }
+        isReadable = true
+        level = current
         lastWritten = level
         lastStep = step(of: level)
+        return true
     }
 
     public func move(by delta: Double) {
+        guard isReadable else { return }
         level = min(max(level + delta, 0), 1)
         let atLimit = level == 0 || level == 1
         if abs(level - lastWritten) >= minWriteDelta || (atLimit && level != lastWritten) {
